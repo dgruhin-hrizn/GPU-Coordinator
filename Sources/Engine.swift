@@ -10,6 +10,30 @@ func locked(_ url: URL) -> Bool {
     return flock(fd, LOCK_EX | LOCK_NB) != 0 && errno == EWOULDBLOCK
 }
 
+struct CPUUsage {
+    private var previous: [UInt32]?
+    mutating func sample() -> Int? {
+        var ticks = host_cpu_load_info()
+        var count = mach_msg_type_number_t(MemoryLayout.size(ofValue:ticks)/MemoryLayout<integer_t>.stride)
+        let capacity = Int(count)
+        let host = mach_host_self()
+        defer { mach_port_deallocate(mach_task_self_,host) }
+        let status = withUnsafeMutablePointer(to:&ticks) {
+            $0.withMemoryRebound(to:integer_t.self,capacity:capacity) {
+                host_statistics(host,HOST_CPU_LOAD_INFO,$0,&count)
+            }
+        }
+        guard status == KERN_SUCCESS else { return nil }
+        let t = ticks.cpu_ticks
+        let current = [t.0,t.1,t.2,t.3]
+        defer { previous = current }
+        guard let last = previous else { return nil }
+        let delta = zip(current,last).map { Int($0 &- $1) }
+        let total = delta.reduce(0,+)
+        return total > 0 ? 100 - (100*delta[Int(CPU_STATE_IDLE)] + total/2)/total : nil
+    }
+}
+
 func gpuLoad() -> Int? {
     let gpu = IOServiceGetMatchingService(kIOMainPortDefault, IOServiceMatching("IOAccelerator"))
     guard gpu != 0 else { return nil }
@@ -172,6 +196,8 @@ final class Engine {
            front != Bundle.main.bundleIdentifier { lastFront = front }
         var active = Set(live)
         var snap = Snapshot(mode:policy.mode, clients:live, load:load)
+        let cpu = policy.apps.filter { locked(store.file("cpu-\($0.id).lock")) }
+        snap.cpuTargets = policy.targets(Set(cpu.map(\.id)),cpu:true)
         snap.detected = discovery.detected(policy,now:now)
         for app in policy.apps {
             let signal = app.source == .generation ? (now.timeIntervalSince(lastActivity) < 2 ? omlx : nil)
@@ -226,11 +252,12 @@ final class Engine {
             hardware:isolated ? HardwareSample() : sensors.read(now:uptime),now:uptime)
         // Keep the throughput controller from compensating for a thermal reduction.
         snap.allocations = feedback.allocate(policy,active,rates:cooling.scale < 100 ? [:] : snap.rates,now:uptime)
+        snap.allocations = policy.capped(snap.allocations)
         snap.targets = snap.allocations
         // Protected workloads still reserve a share, while their own gate stays open.
         for app in policy.apps where app.protect == true && active.contains(app.id) {
-            snap.targets[app.id] = 100
-            if live.contains(app.id) { snap.status[app.id] = "Protected · full speed" }
+            snap.targets[app.id] = policy.mode == .off ? 100 : app.ceiling(false)
+            if live.contains(app.id) { snap.status[app.id] = snap.targets[app.id] == 100 ? "Protected · full speed" : "Protected · capped" }
         }
         ThermalController.apply(thermal,status:&cooling,apps:policy.apps,snapshot:&snap)
         snap.cooling = cooling

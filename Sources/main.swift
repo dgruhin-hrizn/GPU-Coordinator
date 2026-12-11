@@ -92,6 +92,13 @@ final class AppDelegate:NSObject, NSApplicationDelegate, NSPopoverDelegate {
                 controller.policy.boost?.preferCurve = !args.contains("--rpm")
                 if args.contains("--rpm") { controller.policy.boost?.fixedRPM = 3500 }
             }
+            if args.contains("--cpu") {
+                controller.cpuPage = true
+                controller.cpuHistory = controller.history.map { $0/2 }
+                controller.policy.set("comfyui",60,cpu:true)
+                controller.policy.apps[0].cpuMax = 55
+                controller.snap.cpuTargets = ["comfyui":55,"omlx":45]
+            }
             if args.contains("--settings") { controller.settingsOpen = true }
             if args.contains("--add") { controller.adding = true }
             if args.contains("--catalog") { controller.catalog = true; controller.scanLibrary = true }

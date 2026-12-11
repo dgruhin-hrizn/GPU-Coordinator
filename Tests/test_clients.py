@@ -42,6 +42,75 @@ class Tests(unittest.TestCase):
         with self.assertRaises(ValueError):
             Client("../escape",self.root)
 
+    def test_separate_resources(self):
+        proc = subprocess.Popen([BINARY, "--serve", "--test-directory", self.root])
+        def wait_for(cpu, gpu):
+            for _ in range(80):
+                if (self.root / "state.json").exists():
+                    state = json.loads((self.root / "state.json").read_text())
+                    if state["cpuTargets"] == cpu and state["targets"] == gpu:
+                        return
+                time.sleep(.04)
+            self.fail(f"expected CPU {cpu}, GPU {gpu}")
+        try:
+            wait_for({}, {})
+            policy = json.loads((self.root / "policy.json").read_text())
+            a,b = policy["apps"]
+            a.update(cpuWeight=70, weight=25, cpuMax=60)
+            b.update(cpuWeight=30, weight=75, gpuMax=65, protect=True)
+            self.write("policy.json", policy)
+            with Client("comfyui", self.root, role="cpu") as cpu, Client("omlx", self.root) as gpu:
+                wait_for({"comfyui":60}, {"omlx":65})
+                self.assertEqual(cpu.budget(), 60)
+                self.assertEqual(gpu.budget(), 65)
+                with Client("omlx", self.root, role="cpu"), Client("comfyui", self.root):
+                    wait_for({"comfyui":60,"omlx":40}, {"comfyui":35,"omlx":65})
+                    policy["mode"] = "Off"
+                    self.write("policy.json",policy)
+                    full = {"comfyui":100,"omlx":100}
+                    wait_for(full, full)
+                wait_for({"comfyui":100}, {"omlx":100})
+        finally:
+            proc.terminate()
+            proc.wait(timeout=5)
+
+    @unittest.skipUnless(sys.platform == "darwin" and os.geteuid() != 0, "macOS user required")
+    def test_cpu_launcher_rescue(self):
+        import signal
+        import gpucoord
+        gpucoord._load_proc()
+        marker = self.home / "pid"
+        done = self.home / "done"
+        cmd = ("import os,time,sys,pathlib; pathlib.Path(sys.argv[1]).write_text(str(os.getpid()));"
+               "end=time.monotonic()+4\nwhile time.monotonic()<end and not os.path.exists(sys.argv[2]): pass")
+        proc = subprocess.Popen([sys.executable, "-B", PROJECT/"Adapters/gpucoord.py", "--cpu", "batch",
+                                 "--", sys.executable, "-c", cmd, marker, done],
+                                env=dict(os.environ, HOME=str(self.home)))
+        pid = None
+        try:
+            for _ in range(200):
+                self.write("state.json",dict(self.state(),cpuTargets={"batch":10}))
+                if marker.exists() and marker.stat().st_size:
+                    pid = int(marker.read_text())
+                    info = gpucoord._process_info(pid,3,136)
+                    if info and int.from_bytes(info[4:8],"little") == 4:
+                        break
+                time.sleep(.01)
+            else:
+                self.fail("worker never paused")
+            proc.kill()
+            proc.wait(timeout=3)
+            before = gpucoord._cpu_time(pid)
+            time.sleep(.25)
+            self.assertGreater(gpucoord._cpu_time(pid),before)
+        finally:
+            done.touch()
+            if proc.poll() is None:
+                proc.terminate()
+                proc.wait(timeout=3)
+            if pid and gpucoord._cpu_time(pid) is not None:
+                os.kill(pid,signal.SIGCONT)
+
     def test_native_bursts(self):
         self.write("state.json",self.state(omlx=50))
         class Engine:
@@ -97,7 +166,8 @@ class Tests(unittest.TestCase):
                     with Client("omlx",self.root,role="request"):
                         check(comfyui=75,omlx=25)
                 check(comfyui=100)
-                policy["mode"] = "Fixed"
+                policy["mode"] = "Fixed"  # Old mode migrates to Auto.
+                policy["apps"][0]["gpuMax"] = 75
                 self.write("policy.json",policy)
                 check(comfyui=75)
                 policy["mode"] = "Off"

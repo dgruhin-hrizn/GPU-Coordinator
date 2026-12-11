@@ -39,14 +39,14 @@ struct SettingsPanel: View {
             }.padding(12).background(RoundedRectangle(cornerRadius:12).fill(.white.opacity(0.055)))
             Text("Changes are saved immediately. The menu bar refreshes when you close this panel.")
                 .font(.system(size:12)).foregroundColor(muted).fixedSize(horizontal:false,vertical:true)
-            section("PRIORITY PRESETS").padding(.top,4)
+            section(model.cpuPage ? "CPU PRIORITY PRESETS" : "GPU PRIORITY PRESETS").padding(.top,4)
             HStack {
-                Button("Equalize") { model.update { $0.balance() } }.help("Divide priority equally across all apps.")
+                Button("Equalize") { model.update { $0.balance(cpu:model.cpuPage) } }.help("Divide priority equally across all apps.")
                 if model.policy.apps.contains(where:{ $0.id == "omlx" }) {
-                    Button("Inference 75%") { model.update { $0.set("omlx",75) } }.help("Give oMLX 75% and share the rest among other apps.")
+                    Button("Inference 75%") { model.update { $0.set("omlx",75,cpu:model.cpuPage) } }.help("Give oMLX 75% and share the rest among other apps.")
                 }
                 if model.policy.apps.contains(where:{ $0.id == "comfyui" }) {
-                    Button("Rendering 75%") { model.update { $0.set("comfyui",75) } }.help("Give ComfyUI 75% and share the rest among other apps.")
+                    Button("Rendering 75%") { model.update { $0.set("comfyui",75,cpu:model.cpuPage) } }.help("Give ComfyUI 75% and share the rest among other apps.")
                 }
             }
             if !model.message.isEmpty { Text(model.message).font(.caption).foregroundColor(.orange) }

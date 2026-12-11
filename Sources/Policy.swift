@@ -1,7 +1,14 @@
 import Foundation
 
 enum Mode: String, CaseIterable, Codable {
-    case auto = "Auto", adaptive = "Adaptive", fixed = "Fixed", off = "Off"
+    case auto = "Auto", adaptive = "Adaptive", off = "Off"
+    init(from decoder: Decoder) throws {
+        let box = try decoder.singleValueContainer()
+        let raw = try box.decode(String.self)
+        if raw == "Fixed" { self = .auto }
+        else if let mode = Mode(rawValue:raw) { self = mode }
+        else { throw DecodingError.dataCorruptedError(in:box,debugDescription:"Unknown mode") }
+    }
 }
 enum Source: String, Codable {
     case generation, client, frontmost, running
@@ -16,6 +23,12 @@ struct Workload: Codable, Identifiable, Equatable {
     var port: Int? = nil
     var goal: Int? = nil
     var protect: Bool? = nil
+    var cpuWeight: Int?
+    var cpuMax: Int?
+    var gpuMax: Int?
+    var cpuShare: Int { cpuWeight ?? weight }
+    func share(_ cpu: Bool) -> Int { cpu ? cpuShare : weight }
+    func ceiling(_ cpu: Bool) -> Int { (cpu ? cpuMax : gpuMax) ?? 100 }
 }
 struct Policy: Codable, Equatable {
     var mode: Mode = .auto
@@ -28,12 +41,13 @@ struct Policy: Codable, Equatable {
     var valid: Bool {
         (thermal?.valid ?? true) && (boost?.valid ?? true) &&
         (1...12).contains(apps.count) && Set(apps.map(\.id)).count == apps.count &&
-        apps.allSatisfy { (1...100).contains($0.weight) && !$0.name.isEmpty && $0.name.count <= 80 &&
+        apps.allSatisfy { (1...100).contains($0.weight) && (1...100).contains($0.cpuShare) &&
+            (1...100).contains($0.ceiling(true)) && (1...100).contains($0.ceiling(false)) && !$0.name.isEmpty && $0.name.count <= 80 &&
             (1...100000).contains($0.goal ?? 1) && (1...65535).contains($0.port ?? 1) &&
             ($0.source != .generation || $0.id == "omlx") &&
             ($0.adapter == nil || EngineKind(rawValue:$0.adapter!) != nil) &&
             $0.id.range(of: "^[a-z][a-z0-9-]{0,47}\\z", options: .regularExpression) != nil } &&
-        apps.map(\.weight).reduce(0, +) == 100
+        apps.map(\.weight).reduce(0, +) == 100 && apps.map(\.cpuShare).reduce(0,+) == 100
     }
     // Largest remainders keep integer allocations exact. A configured app always has at least 1%.
     static func divide(_ weights: [Int], _ total: Int = 100) -> [Int] {
@@ -53,37 +67,61 @@ struct Policy: Codable, Equatable {
         }
         return result
     }
-    mutating func set(_ id: String, _ requested: Int, baseline: [Workload]? = nil) {
+    private mutating func assign(_ weights:[Int], cpu:Bool) {
+        for i in apps.indices {
+            // Materialize the inherited share before a GPU edit on an old policy.
+            apps[i].cpuWeight = cpu ? weights[i] : apps[i].cpuShare
+            if !cpu { apps[i].weight = weights[i] }
+        }
+    }
+    mutating func set(_ id:String, _ requested:Int, cpu:Bool = false, baseline:[Workload]? = nil) {
         guard let i = apps.firstIndex(where: { $0.id == id }) else { return }
         let others = apps.indices.filter { $0 != i }
         let weight = others.isEmpty ? 100 : max(1, min(100 - others.count, requested))
-        let original = baseline ?? apps
-        let pool = Self.divide(others.map { original[$0].weight }, 100 - weight)
-        for (idx,value) in zip(others,pool) { apps[idx].weight = value }
-        apps[i].weight = weight
+        var weights = (baseline ?? apps).map { $0.share(cpu) }
+        let pool = Self.divide(others.map { weights[$0] }, 100 - weight)
+        for (idx,value) in zip(others,pool) { weights[idx] = value }
+        weights[i] = weight
+        assign(weights,cpu:cpu)
     }
     mutating func add(_ item: Workload) {
         guard apps.count < 12, !apps.contains(where: { $0.id == item.id }) else { return }
         apps.append(item)
-        set(item.id, 100/apps.count)
+        for cpu in [true,false] { set(item.id,100/apps.count,cpu:cpu) }
     }
     mutating func remove(_ id: String) {
         guard apps.count > 1 else { return }
         apps.removeAll { $0.id == id }
-        for (i,w) in Self.divide(apps.map(\.weight)).enumerated() { apps[i].weight = w }
+        for cpu in [true,false] { assign(Self.divide(apps.map { $0.share(cpu) }),cpu:cpu) }
     }
-    mutating func balance() {
-        for (i,w) in Self.divide(apps.map { _ in 1 }).enumerated() { apps[i].weight = w }
+    mutating func balance(cpu:Bool = false) {
+        assign(Self.divide(apps.map { _ in 1 }),cpu:cpu)
     }
-    func targets(_ active: Set<String>) -> [String:Int] {
+    func targets(_ active:Set<String>, cpu:Bool = false) -> [String:Int] {
         let selected = apps.filter { active.contains($0.id) }
-        let values: [Int]
-        switch mode {
-        case .auto, .adaptive: values = Self.divide(selected.map(\.weight))
-        case .fixed: values = selected.map(\.weight)
-        case .off: values = selected.map { _ in 100 }
+        let values = mode == .off ? selected.map { _ in 100 } : Self.divide(selected.map { $0.share(cpu) })
+        return capped(Dictionary(uniqueKeysWithValues:zip(selected.map(\.id),values)),cpu:cpu)
+    }
+    // Water filling. Only redistribute a capped worker's surplus to eligible peers.
+    func capped(_ base:[String:Int], cpu:Bool = false) -> [String:Int] {
+        guard mode != .off else { return base }
+        var remaining = apps.filter { base[$0.id] != nil }
+        var points = base.values.reduce(0,+)
+        var result = base
+        while !remaining.isEmpty {
+            let proposed = Self.divide(remaining.map { base[$0.id]! },points)
+            let over = zip(remaining,proposed).filter { $1 > $0.ceiling(cpu) }
+            if over.isEmpty {
+                for (app,value) in zip(remaining,proposed) { result[app.id] = value }
+                break
+            }
+            for (app,_) in over {
+                result[app.id] = app.ceiling(cpu)
+                points -= app.ceiling(cpu)
+                remaining.removeAll { $0.id == app.id }
+            }
         }
-        return Dictionary(uniqueKeysWithValues: zip(selected.map(\.id),values))
+        return result
     }
 }
 
@@ -92,6 +130,7 @@ struct Snapshot: Codable, Equatable {
     var timestamp: Double = 0
     var mode: Mode = .auto
     var targets: [String:Int] = [:]
+    var cpuTargets: [String:Int] = [:]
     var clients: [String] = []
     var status: [String:String] = [:]
     var load: Int? = nil

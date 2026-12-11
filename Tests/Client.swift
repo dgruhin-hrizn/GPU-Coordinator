@@ -11,10 +11,13 @@ import Darwin
         let path = root.appendingPathComponent("state.json")
         func write(_ age: Double) throws {
             let t = Date().timeIntervalSince1970-age
-            try Data("{\"targets\":{\"swift\":50},\"timestamp\":\(t),\"version\":1}".utf8).write(to:path)
+            try Data("{\"cpuTargets\":{\"swift\":20},\"targets\":{\"swift\":50},\"timestamp\":\(t),\"version\":1}".utf8).write(to:path)
         }
         try write(0)
         precondition(client.budget() == 50)
+        let cpu = GPUClient("swift",cpu:true,root:root)!
+        precondition(cpu.begin() && cpu.budget() == 20)
+        cpu.idle()
         var sync = false
         let start = Date()
         _ = client.batch(synchronize:{ sync = true }) { usleep(15000) }

@@ -16,7 +16,7 @@ ROOT = Path.home() / "Library/Application Support/GPU Coordinator"
 
 class Client:
     def __init__(self, app_id, root=ROOT, role="client"):
-        if not re.fullmatch(r"[a-z][a-z0-9-]{0,47}", app_id) or role not in {"request", "client", "ready"}:
+        if not re.fullmatch(r"[a-z][a-z0-9-]{0,47}", app_id) or role not in {"request", "client", "ready", "cpu"}:
             raise ValueError("Invalid workload identifier or role")
         self.app_id, self.root, self.role = app_id, Path(root), role
         self.handle = None
@@ -47,7 +47,7 @@ class Client:
 
     def report(self, tokens_per_second):
         """Publish a current aggregate rate. Prefer samples ~0.5 s apart."""
-        if self.handle is None or not math.isfinite(tokens_per_second) or not 0 < tokens_per_second <= 1e6:
+        if self.role == "cpu" or self.handle is None or not math.isfinite(tokens_per_second) or not 0 < tokens_per_second <= 1e6:
             return
         temp = None
         try:
@@ -69,7 +69,7 @@ class Client:
             try:
                 state = json.loads((self.root / "state.json").read_bytes())
                 age = time.time() - state["timestamp"]
-                value = state["targets"].get(self.app_id, 100)
+                value = state["cpuTargets" if self.role == "cpu" else "targets"].get(self.app_id, 100)
                 if (state["version"] == 1 and 0 <= age <= 2 and type(value) is int
                         and 1 <= value <= 100):
                     self.cached = value
@@ -97,9 +97,143 @@ class Client:
             self.rest(time.monotonic() - start, cancel)
 
 
+
+def _process_info(pid, flavor, length):
+    import ctypes
+    buf = ctypes.create_string_buffer(length)
+    if _pidinfo(pid, flavor, 0, buf, length) != length:
+        return None
+    return buf.raw
+
+
+def _identity(pid):
+    # Darwin PROC_PIDTBSDINFO. Check start time before recovering an orphan.
+    data = _process_info(pid, 3, 136)
+    return data[120:] if data else None
+
+
+def _cpu_time(pid):
+    import struct
+    data = _process_info(pid, 4, 96)  # PROC_PIDTASKINFO, user + system Mach ticks
+    return sum(struct.unpack_from("=QQ", data, 16)) if data else None
+
+
+def _load_proc():
+    import ctypes
+    global _pidinfo
+    lib = ctypes.CDLL("/usr/lib/libproc.dylib")
+    _pidinfo = lib.proc_pidinfo
+    _pidinfo.argtypes = [ctypes.c_int, ctypes.c_int, ctypes.c_uint64, ctypes.c_void_p, ctypes.c_int]
+
+
+def _rescue(pid, identity):
+    """Separate session. An unexpected pipe close during a pause must release the child."""
+    import signal
+    _load_proc()
+    import struct
+    import select
+    info = _process_info(pid, 3, 136)
+    if not info or info[120:] != identity or struct.unpack_from("=I", info, 16)[0] != os.getppid():
+        return
+    print("ready", flush=True)
+    armed = False
+    while True:
+        # If the launcher itself stalls, release the child and retire the guard.
+        msg = os.read(0, 256) if not armed or select.select([0], [], [], 0.5)[0] else b""
+        if not msg:
+            if armed and _identity(pid) == identity:
+                with contextlib.suppress(ProcessLookupError):
+                    os.kill(pid, signal.SIGCONT)
+            return
+        armed = msg[-1:] == b"S"
+
+
+def launch_cpu(app_id, command):
+    """Only pace our direct child. Never attach to an existing PID or process group."""
+    import signal
+    if sys.platform != "darwin" or os.geteuid() == 0:
+        raise SystemExit("CPU launch requires a regular macOS user")
+    _load_proc()
+    client = Client(app_id, role="cpu")
+    guard = None
+    paused = False
+    child = subprocess.Popen(command)
+
+    def forward(sig, frame):
+        if child.poll() is None:
+            child.send_signal(sig)
+
+    for sig in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
+        signal.signal(sig, forward)
+    try:
+        identity = _identity(child.pid)
+        if identity is None:
+            return child.wait()
+        guard = subprocess.Popen([sys.executable, "-I", "-B", "-c",
+            "import runpy,sys; runpy.run_path(sys.argv[1])['_rescue'](int(sys.argv[2]),bytes.fromhex(sys.argv[3]))",
+            str(Path(__file__).resolve()), str(child.pid), identity.hex()],
+            stdin=subprocess.PIPE, stdout=subprocess.PIPE, start_new_session=True, bufsize=0)
+        if guard.stdout.readline() != b"ready\n":
+            return child.wait()
+        previous = _cpu_time(child.pid)
+        busy_until = 0.0
+        debt = 0.0
+        while child.poll() is None:
+            now = time.monotonic()
+            current = _cpu_time(child.pid)
+            if current is not None and previous is not None and current > previous:
+                busy_until = now + 0.35
+            previous = current
+            if now < busy_until:
+                if client.handle is None:
+                    client.__enter__()
+            else:
+                client.close()
+            share = (client.budget() or 100) if client.handle else 100
+            if share == 100:
+                debt = 0.0
+                time.sleep(0.05)
+                continue
+            # Compensate for timer overshoot, especially at very low shares.
+            window = 0.04
+            run = min(window, max(0.0, window * share / 100 - debt))
+            time.sleep(run)
+            if child.poll() is not None or guard.poll() is not None:
+                break
+            info = _process_info(child.pid, 3, 136)
+            # SSTOP may come from a debugger or job control. Leave it alone.
+            if not info or info[120:] != identity or int.from_bytes(info[4:8], "little") == 4:
+                client.close()
+                time.sleep(0.05)
+                continue
+            guard.stdin.write(b"S")
+            paused = True
+            child.send_signal(signal.SIGSTOP)
+            elapsed = time.monotonic() - now
+            time.sleep(max(0, window - elapsed))
+            child.send_signal(signal.SIGCONT)
+            paused = False
+            guard.stdin.write(b"R")
+            debt = min(window, max(-window, debt + elapsed - (time.monotonic()-now)*share/100))
+    except (BrokenPipeError, ProcessLookupError):
+        pass
+    finally:
+        if paused:
+            child.send_signal(signal.SIGCONT)
+        client.close()
+        if guard:
+            guard.stdin.close()
+            guard.stdout.close()
+            guard.wait()
+    return child.wait()
+
+
 def main(args):
+    if len(args) >= 4 and args[0] == "--cpu" and args[2] == "--":
+        code = launch_cpu(args[1], args[3:])
+        return code if code >= 0 else 128 - code
     if len(args) < 3 or args[1] != "--":
-        print("Usage: python3 gpucoord.py APP-ID -- COMMAND [ARG ...]", file=sys.stderr)
+        print("Usage: python3 gpucoord.py [--cpu] APP-ID -- COMMAND [ARG ...]", file=sys.stderr)
         return 2
     with Client(args[0], role="request") as client:
         if client.handle is None:

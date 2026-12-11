@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.0 · December 11, 2026
+
+- Set CPU and GPU priorities independently. Each active pool reclaims idle shares and redistributes headroom under per-worker maximums. Fixed policies now open in Auto. Set each desired ceiling explicitly.
+- Added a CPU load history, separate worker signals, Swift and Python CPU clients, and an opt-in launcher for single-process CPU batch tools. No running apps are attached automatically.
+- Added cross-resource, cap, Off and launcher recovery tests. Updated the guide, screenshots and security notes.
+
 ## 0.3.4 · December 10, 2026
 
 - Added Fixed RPM to the optional Fan Boost edition. Save a target within the shared hardware range, then authorize a hold until stopped. The hold has its own heartbeat and safety exits. It never starts from saved preferences.

@@ -17,8 +17,19 @@ import Foundation
         p.balance()
         p.set("comfyui",20)
         precondition(p.targets(["comfyui"]) == ["comfyui":100])
-        p.mode = .fixed
-        precondition(p.targets(["comfyui"]) == ["comfyui":20])
+        let pair:Set<String> = ["comfyui","omlx"]
+        p.set("comfyui",70,cpu:true)
+        precondition(p.valid && p.targets(pair)["comfyui"] == 20 && p.targets(pair,cpu:true)["comfyui"] == 70)
+        p.apps[0].cpuMax = 40
+        p.apps[1].gpuMax = 35
+        precondition(p.targets(pair,cpu:true) == ["comfyui":40,"omlx":60])
+        precondition(p.targets(pair) == ["comfyui":65,"omlx":35])
+        precondition(p.targets(["omlx"]) == ["omlx":35] && p.targets(["omlx"],cpu:true) == ["omlx":100])
+        p.apps[0].gpuMax = 10
+        precondition(p.targets(pair) == ["comfyui":10,"omlx":35])
+        p.apps[0].cpuMax = 0
+        precondition(!p.valid)
+        p = Policy()
         p.mode = .off
         precondition(p.targets(["omlx","comfyui"]) == ["omlx":100,"comfyui":100])
         precondition(LocalProbe.generating(["active_models":["models":[["generating":[],"prefilling":[1]]]]]) == false)

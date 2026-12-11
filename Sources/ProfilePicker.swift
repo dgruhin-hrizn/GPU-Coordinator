@@ -8,9 +8,8 @@ protocol GuidedChoice: CaseIterable, Hashable, RawRepresentable where RawValue =
 extension Mode: GuidedChoice {
     var instruction: String {
         switch self {
-        case .auto: return "Start here. Active apps share idle capacity. A single cooperating app gets its full budget."
+        case .auto: return "Start here. Active apps share idle capacity. A single cooperating app gets its full budget up to its maximum."
         case .adaptive: return "Set a token goal in an app’s ••• menu. With live rate data, the coordinator adjusts priorities to help it meet the goal."
-        case .fixed: return "Keep each active worker at its assigned share, even when other apps are idle."
         case .off: return "Release workload limits and keep monitoring. Use Stop hold or Stop curve separately to end a fan session."
         }
     }

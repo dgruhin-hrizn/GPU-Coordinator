@@ -11,8 +11,11 @@ final class Controller: ObservableObject {
     let engine: Engine
     @Published var policy: Policy
     @Published var snap = Snapshot()
+    private var usage = CPUUsage()
+    @Published var cpuHistory: [Int] = []
     @Published var history: [Int] = []
     @Published var message = ""
+    @Published var cpuPage = false
     @Published var adding = false
     @Published var catalog = false
     @Published var scanLibrary = false {
@@ -62,6 +65,35 @@ final class Controller: ObservableObject {
             refresh()
         } catch { message = error.localizedDescription }
     }
+    func editMax(_ app:Workload, cpu:Bool) {
+        let dialog = NSAlert()
+        dialog.messageText = app.name + (cpu ? " · CPU maximum" : " · GPU maximum")
+        dialog.informativeText = "Enter 1–100% of worker time. This limit applies even when working alone. Clear it for full speed when idle. Requires a connected worker."
+        let field = NSTextField(frame:NSRect(x:0,y:0,width:230,height:24))
+        field.placeholderString = "No limit"
+        field.stringValue = (cpu ? app.cpuMax : app.gpuMax).map(String.init) ?? ""
+        dialog.accessoryView = field
+        dialog.window.initialFirstResponder = field
+        dialog.addButton(withTitle:"Save")
+        dialog.addButton(withTitle:"Cancel")
+        dialog.addButton(withTitle:"Clear limit")
+        while true {
+            let choice = dialog.runModal()
+            guard choice == .alertFirstButtonReturn || choice == .alertThirdButtonReturn else { return }
+            let raw = field.stringValue.trimmingCharacters(in:.whitespaces)
+            guard let value = choice == .alertThirdButtonReturn || raw.isEmpty ? 100 : Int(raw),
+                  (1...100).contains(value) else {
+                dialog.informativeText = "Use a whole number from 1 to 100, or clear the limit."
+                continue
+            }
+            update { p in
+                guard let i = p.apps.firstIndex(where: { $0.id == app.id }) else { return }
+                if cpu { p.apps[i].cpuMax = value == 100 ? nil : value }
+                else { p.apps[i].gpuMax = value == 100 ? nil : value }
+            }
+            return
+        }
+    }
     func refresh() {
         do {
             if base == nil && Date().timeIntervalSince(policyChecked) > 0.25 {
@@ -74,8 +106,11 @@ final class Controller: ObservableObject {
             let now = try engine.tick(policy)
             boost.tick(now,policy:thermal,settings:fanSettings)
             if now != snap { snap = now; onTick?(now) }
-            if let load = now.load, Date().timeIntervalSince(lastPoint) >= 1 {
-                history = Array((history + [load]).suffix(60))
+            if Date().timeIntervalSince(lastPoint) >= 1 {
+                if let load = usage.sample() { cpuHistory = Array((cpuHistory + [load]).suffix(60)) }
+                if let load = now.load {
+                    history = Array((history + [load]).suffix(60))
+                }
                 lastPoint = Date()
             }
         } catch { message = error.localizedDescription }
@@ -127,57 +162,68 @@ struct AppRow: View {
     let color: Color
 
     var body: some View {
-        let participating = model.snap.clients.contains(app.id)
-        let limited = model.snap.cooling?.reduced.contains(app.id) ?? false
-        let active = limited ? model.snap.targets[app.id] : (model.snap.allocations[app.id] ?? model.snap.targets[app.id])
+        let cpu = model.cpuPage
+        let weight = app.share(cpu)
+        let cap = app.ceiling(cpu)
+        let participating = cpu ? model.snap.cpuTargets[app.id] != nil : model.snap.clients.contains(app.id)
+        let limited = !cpu && (model.snap.cooling?.reduced.contains(app.id) ?? false)
+        let active = cpu ? model.snap.cpuTargets[app.id] : limited ? model.snap.targets[app.id] : (model.snap.allocations[app.id] ?? model.snap.targets[app.id])
         VStack(spacing:5) {
             HStack(spacing:8) {
                 RoundedRectangle(cornerRadius:3).fill(color).frame(width:10,height:10)
                 Text(app.name).font(.system(size:14,weight:.semibold)).lineLimit(1)
                 Spacer()
                 if let target = active {
-                    Text((app.protect == true && !limited ? "Reserved " : participating ? "Target " : "Demand ") + "\(target)%")
+                    Text((!cpu && app.protect == true && !limited ? "Reserved " : participating ? "Target " : "Demand ") + "\(target)%")
                         .font(.system(size:11,weight:.medium)).foregroundColor(participating ? mint : muted)
-                        .help(limited ? "Thermal pacing is reducing this target." : app.protect == true ? "Reserved share. This workload can run at full speed." : participating ? "Reported target for the cooperating client" : "Observed activity can make other apps yield. This app has no connected pacing client.")
+                        .help(limited ? "Thermal pacing is reducing this target." : !cpu && app.protect == true ? "Reserved GPU share. Only explicit limits apply." : participating ? "Reported target for the cooperating client" : "Observed activity can make other apps yield. This app has no connected pacing client.")
                 }
                 Menu {
                     Button("Copy app ID  ·  " + app.id) {
                         NSPasteboard.general.clearContents()
                         NSPasteboard.general.setString(app.id,forType:.string)
                     }
-                    if app.bundleID != nil {
-                        Button(app.source == .frontmost ? "Request while open" : "Request while frontmost") {
-                            model.update { p in
-                                if let i = p.apps.firstIndex(where: { $0.id == app.id }) {
-                                    p.apps[i].source = app.source == .frontmost ? .running : .frontmost
+                    Button("Favor this app · 75%") { model.update { $0.set(app.id,75,cpu:cpu) } }
+                    if cpu {
+                        Button("Copy CPU launch command") {
+                            let path = Bundle.main.resourceURL!.appendingPathComponent("Adapters/gpucoord.py").path
+                            NSPasteboard.general.clearContents()
+                            NSPasteboard.general.setString("python3 -B " + ("'" + path.replacingOccurrences(of:"'",with:"'\\''") + "'") + " --cpu " + app.id + " -- ",forType:.string)
+                        }
+                    } else {
+                        if app.bundleID != nil {
+                            Button(app.source == .frontmost ? "Request while open" : "Request while frontmost") {
+                                model.update { p in
+                                    if let i = p.apps.firstIndex(where: { $0.id == app.id }) {
+                                        p.apps[i].source = app.source == .frontmost ? .running : .frontmost
+                                    }
                                 }
                             }
                         }
-                    }
-                    Divider()
-                    if app.id == "omlx" {
-                        Button(app.source == .generation ? "Stop observing oMLX" : "Observe oMLX activity…") {
-                            model.toggleObservation(app)
-                        }
-                    }
-                    Button("Favor this app · 75%") { model.update { $0.set(app.id,75) } }
-                    Button(app.protect == true ? "Allow pacing" : "Keep at full speed") {
-                        model.update { p in
-                            if let i = p.apps.firstIndex(where:{ $0.id == app.id }) {
-                                p.apps[i].protect = app.protect != true
+                        Divider()
+                        if app.id == "omlx" {
+                            Button(app.source == .generation ? "Stop observing oMLX" : "Observe oMLX activity…") {
+                                model.toggleObservation(app)
                             }
                         }
-                    }
-                    Button("Set token goal…") { model.editNumber(app,port:false) }
-                    if app.port != nil {
-                        Button("Change local port…") { model.editNumber(app,port:true) }
-                        Button("Copy relay command") {
-                            let relay = Bundle.main.resourceURL!.appendingPathComponent("Adapters/relay.py").path
-                            let path = relay.replacingOccurrences(of:"'",with:"'\\''")
-                            let relayPort = 19770 + (model.policy.apps.firstIndex(where:{ $0.id == app.id }) ?? 0)
-                            let cmd = "python3 -B '\(path)' \(app.id) --upstream \(app.port!) --listen \(relayPort)"
-                            NSPasteboard.general.clearContents()
-                            NSPasteboard.general.setString(cmd,forType:.string)
+                        Button(app.protect == true ? "Allow pacing" : "Keep at full speed") {
+                            model.update { p in
+                                if let i = p.apps.firstIndex(where:{ $0.id == app.id }) {
+                                    p.apps[i].protect = app.protect != true
+                                }
+                            }
+                        }
+                        Button("Set token goal…") { model.editNumber(app,port:false) }
+                        if app.port != nil {
+                            Button("Change local port…") { model.editNumber(app,port:true) }
+                            Button("Copy relay command") {
+                                let relay = Bundle.main.resourceURL!.appendingPathComponent("Adapters/relay.py").path
+                                let path = relay.replacingOccurrences(of:"'",with:"'\\''")
+                                let relayPort = 19770 + (model.policy.apps.firstIndex(where:{ $0.id == app.id }) ?? 0)
+                                let cmd = "python3 -B '\(path)' \(app.id) --upstream \(app.port!) --listen \(relayPort)"
+                                NSPasteboard.general.clearContents()
+                                NSPasteboard.general.setString(cmd,forType:.string)
+                            }
                         }
                     }
                     if model.policy.apps.count > 1 {
@@ -185,35 +231,39 @@ struct AppRow: View {
                     }
                 } label: { Image(systemName:"ellipsis.circle").foregroundColor(muted) }
                     .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().accessibilityLabel("Options for " + app.name)
-                    .help("Copy the workload ID for an adapter, set a token goal, allow pacing or reserve full speed.")
+                    .help("Copy the workload ID or configure this resource. CPU launch commands are for single-process batch jobs only.")
             }
             HStack(spacing:12) {
-                Slider(value:Binding(get:{ Double(app.weight) },set:{ value in
-                    model.update { $0.set(app.id,Int(value.rounded()),baseline:model.base?.map(\.id) == model.policy.apps.map(\.id) ? model.base : nil) }
+                Slider(value:Binding(get:{ Double(weight) },set:{ value in
+                    model.update { $0.set(app.id,Int(value.rounded()),cpu:cpu,baseline:model.base?.map(\.id) == model.policy.apps.map(\.id) ? model.base : nil) }
                 }),in:1...Double(101-model.policy.apps.count),onEditingChanged:{ editing in
                     model.base = editing ? model.policy.apps : nil
                 }).tint(color).accessibilityLabel(app.name + " priority")
                     .help("Drag to change this app’s priority. Other shares adjust to keep the total at 100%. Only connected workers can slow down.")
-                Text("\(app.weight)%").font(.system(size:16,weight:.semibold,design:.rounded)).monospacedDigit().frame(width:47,alignment:.trailing)
+                Text("\(weight)%").font(.system(size:16,weight:.semibold,design:.rounded)).monospacedDigit().frame(width:47,alignment:.trailing)
                     .help("This is the configured priority. Auto may assign more when another app is idle.")
-                Stepper("Adjust",onIncrement:{model.update { $0.set(app.id,app.weight+1) }},
-                        onDecrement:{model.update { $0.set(app.id,app.weight-1) }}).labelsHidden().controlSize(.small)
+                Stepper("Adjust",onIncrement:{model.update { $0.set(app.id,weight+1,cpu:cpu) }},
+                        onDecrement:{model.update { $0.set(app.id,weight-1,cpu:cpu) }}).labelsHidden().controlSize(.small)
                     .help("Raise or lower priority by one percentage point.")
             }
             HStack(spacing:6) {
                 Circle().fill(participating ? mint : active != nil ? Color.orange : Color.gray).frame(width:6,height:6)
-                Text(app.protect == true && active == nil ? "Idle · protected" : model.snap.status[app.id] ?? "Checking").font(.system(size:11)).foregroundColor(muted)
+                Text(cpu ? (participating ? "CPU worker connected" : "Waiting for CPU worker") :
+                     (app.protect == true && active == nil ? "Idle · protected" : model.snap.status[app.id] ?? "Checking")).lineLimit(1).font(.system(size:11)).foregroundColor(muted)
                     .help(participating ? "A worker is connected and can yield between work units." :
                           active != nil ? "Activity is visible. Connect a pacing adapter if this workload should yield too." :
                           "No current activity signal. Start a job and check the adapter or server port if this stays gray.")
                 Spacer()
-                if app.goal != nil || model.snap.rates[app.id] != nil {
+                Button(cap == 100 ? "Set max…" : "Max \(cap)%") { model.editMax(app,cpu:cpu) }
+                    .buttonStyle(.plain).font(.system(size:11,weight:.medium)).foregroundColor(cap == 100 ? mint : .orange)
+                    .fixedSize().help("Set or clear a maximum for this resource, even when the app runs alone.")
+                if !cpu && (app.goal != nil || model.snap.rates[app.id] != nil) {
                     let speed = model.snap.rates[app.id].map { String(format:"%.1f",$0) } ?? "—"
                     let goal = app.goal.map { " / " + String($0) } ?? ""
                     Text(speed + goal + " tok/s").font(.system(size:11,design:.rounded)).monospacedDigit()
                         .foregroundColor(app.goal == nil || model.policy.mode == .adaptive ? mint : muted)
                         .help("Current tokens per second and optional goal. Use the row menu to set a goal, then select Adaptive. A dash means no fresh measurement.")
-                } else if app.source == .client && app.id != "comfyui" {
+                } else if !cpu && app.source == .client && app.id != "comfyui" {
                     Text(app.id).font(.system(size:10,design:.monospaced)).foregroundColor(muted)
                         .help("Use this ID in the worker adapter. Open the row menu to copy it.")
                 }
@@ -225,10 +275,10 @@ struct AppRow: View {
 struct Panel: View {
     @ObservedObject var model: Controller
     var about: String {
+        if model.cpuPage && model.policy.mode != .off { return "Busy CPU workers share time. Max also applies when alone." }
         switch model.policy.mode {
         case .adaptive: return "Adjust shares toward token goals when live rates are available."
         case .auto: return "Idle shares go to active apps in proportion to priority."
-        case .fixed: return "Keep each target fixed, even when other apps are idle."
         case .off: return "Pacing is off. All connected apps can run at full speed."
         }
     }
@@ -266,12 +316,12 @@ struct Panel: View {
             } else {
             HStack(spacing:14) {
                 VStack(alignment:.leading,spacing:2) {
-                    Text("GPU LOAD").font(.system(size:10,weight:.bold)).tracking(1.1).foregroundColor(muted)
-                    Text(model.snap.load.map { "\($0)%" } ?? "—").font(.system(size:31,weight:.semibold,design:.rounded)).monospacedDigit()
+                    Text(model.cpuPage ? "CPU LOAD" : "GPU LOAD").font(.system(size:10,weight:.bold)).tracking(1.1).foregroundColor(muted)
+                    Text((model.cpuPage ? model.cpuHistory.last : model.snap.load).map { "\($0)%" } ?? "—").font(.system(size:31,weight:.semibold,design:.rounded)).monospacedDigit()
                 }.frame(width:97,alignment:.leading)
-                    .help("Current GPU utilization across all apps. A reading of 100% means the GPU is busy.")
-                Sparkline(values:model.history).frame(height:38).padding(.trailing,4).accessibilityLabel("Last minute of system GPU load")
-                    .help("The last minute of GPU activity across the entire Mac. This graph includes apps outside the coordinator.")
+                    .help("Overall utilization across all apps for the selected resource.")
+                Sparkline(values:model.cpuPage ? model.cpuHistory : model.history).frame(height:38).padding(.trailing,4).accessibilityLabel("Last minute of system load")
+                    .help("The last minute of activity across the entire Mac. This graph includes apps outside the coordinator.")
             }.padding(14).background(RoundedRectangle(cornerRadius:13).fill(.white.opacity(0.055)))
             ThermalBar(model:model,boost:model.boost)
             ProfilePicker(label:"Scheduling mode",selection:Binding(get:{ model.policy.mode },set:{ mode in
@@ -279,14 +329,18 @@ struct Panel: View {
             })).padding(.top,14)
             Text(about).font(.system(size:12)).foregroundColor(muted).frame(maxWidth:.infinity,alignment:.leading).padding(.top,7)
             HStack {
-                Text("PRIORITY").font(.system(size:10,weight:.bold)).tracking(1.1).foregroundColor(muted)
+                Picker("Priority",selection:$model.cpuPage) {
+                    Text("GPU").tag(false)
+                    Text("CPU").tag(true)
+                }.labelsHidden().pickerStyle(.segmented).frame(width:155)
+                    .help("Adjust CPU and GPU separately. Each group totals 100%.")
                 Spacer()
-                Text("\(model.policy.apps.map(\.weight).reduce(0,+))% total").font(.system(size:12,weight:.medium)).foregroundColor(mint)
+                Text("\(model.policy.apps.map { $0.share(model.cpuPage) }.reduce(0,+))% total").font(.system(size:12,weight:.medium)).foregroundColor(mint)
             }.padding(.top,20)
             GeometryReader { geo in
                 HStack(spacing:0) {
                     ForEach(Array(model.policy.apps.enumerated()),id:\.element.id) { i,app in
-                        palette[i].frame(width:geo.size.width * CGFloat(app.weight)/100)
+                        palette[i].frame(width:geo.size.width * CGFloat(app.share(model.cpuPage))/100)
                     }
                 }.clipShape(Capsule())
             }.frame(height:7).padding(.top,7).padding(.bottom,5)
@@ -342,12 +396,12 @@ struct Panel: View {
                     }.buttonStyle(.plain).foregroundColor(mint)
                     .help("Start here for a local model server. Choose an engine and check its port before adding it.")
                     Spacer()
-                    Button("Equalize") { model.update { $0.balance() } }.buttonStyle(.plain).foregroundColor(muted)
+                    Button("Equalize") { model.update { $0.balance(cpu:model.cpuPage) } }.buttonStyle(.plain).foregroundColor(muted)
                     .help("Split priority evenly across all listed apps. This replaces your current percentages.")
                 }.padding(.top,13)
             }
             if !model.message.isEmpty { Text(model.message).font(.caption).foregroundColor(.orange).padding(.top,6) }
-            Text("Targets guide connected apps. Observed apps only signal demand.")
+            Text(model.cpuPage ? "Use ••• → Copy CPU launch command for a batch tool, or connect a CPU adapter." : "Targets guide connected apps. Observed apps only signal demand.")
                 .font(.system(size:11)).foregroundColor(muted).fixedSize(horizontal:false,vertical:true)
                 .frame(maxWidth:.infinity,alignment:.leading).padding(.top,13)
             }

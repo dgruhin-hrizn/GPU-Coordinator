@@ -1,6 +1,6 @@
 # GPU Coordinator
 
-GPU Coordinator is a macOS menu bar app that helps local AI workloads share an Apple Silicon GPU. A background job can give an interactive request room to run, then return to full speed when the request ends.
+GPU Coordinator is a macOS menu bar app that helps local AI workloads share CPU and GPU time on Apple Silicon. A background job can give an interactive request room to run, then return to full speed when the request ends.
 
 **Free · MIT · Apple Silicon · macOS 14+**
 
@@ -11,6 +11,8 @@ GPU Coordinator is a macOS menu bar app that helps local AI workloads share an A
 > **Before you install**
 >
 > Monitoring works as soon as you open the app. To share GPU time, at least one workload needs a pacing adapter. Version 0.3.4 comes in two editions, both Developer ID signed by **HORIZN INC** and notarized by Apple. Neither has analytics or a cloud backend. You can [review and build it locally](Docs/Verification.md#build-and-inspect-locally). Development used substantial AI assistance. There has been no independent security audit.
+
+**Development version 0.4.0** adds CPU sharing and per-resource maximums. Signing is complete. Notarization and publication are pending. The downloads below are the previous GPU-only release.
 
 ## Choose one download
 
@@ -63,6 +65,27 @@ The two percentages on the sliders are **priorities**. A worker's live target de
 
 **At least one worker must cooperate.** Metal still schedules GPU cores. The coordinator cannot interrupt a long command that is already running or force an unmodified app to pause. A target of 50% does not guarantee half the cores or half the throughput. [See the measured tradeoff](#what-the-controls-change) or [read the local protocol](Docs/Protocol.md).
 
+## Independent CPU and GPU priorities in 0.4.0
+
+<p><img src="Docs/cpu.png" width="365" alt="Simulated CPU view with a 60% priority and a separate 55% maximum"></p>
+
+Select **CPU** or **GPU** above the rows. Each set of sliders totals 100%. Start with **Auto**. Try a 70/30 CPU split and a 20/80 GPU split. With both workers busy on both resources, those are their targets. If the second worker finishes its CPU work while still using the GPU, the first can use 100% of its own CPU time. The GPU split stays 20/80.
+
+- **Set max…** limits one worker on the selected resource even when it is alone. Type a whole percent and choose **Save**. Click the saved maximum to clear it. Other active workers can use the freed share. If every worker hits its ceiling, spare time stays unused.
+- **Off** releases both sets of limits. GPU protection still respects an explicit maximum. Adaptive token goals affect GPU sharing only. Separately enabled thermal profiles can reduce GPU work even during solo use. Choose **Monitor** to disable thermal pacing.
+- **Upgrading** starts CPU priorities at your current GPU split. Old Fixed policies open in Auto. Recreate any desired permanent limits with **Set max…**.
+- **Connecting workers** requires separate signals. Existing GPU clients keep working. Adding an app by focus or launch reserves GPU priority under that trigger. It cannot pace the selected process. Selecting a CPU priority alone never suspends a running Mac app.
+
+For a CPU batch job, choose **Add app**, give the job a name, select **CPU → ••• → Copy CPU launch command**, paste into Terminal, append the executable and arguments after the two dashes, then run it. Example for a workload named “Encode” with Python 3 installed
+
+~~~sh
+python3 -B "/Applications/GPU Coordinator.app/Contents/Resources/Adapters/gpucoord.py" --cpu encode -- /usr/bin/gzip -c input.dat > output.gz
+~~~
+
+The launcher samples its direct child's CPU time, releases its reservation after about 350 ms of inactivity and uses short stop/resume cycles while limited. It leaves subprocesses alone. Use this only for single-process, CPU-bound tools. Pausing a process also pauses its UI, locks and GPU submissions. For mixed workloads, use the [Python or Swift batch API](Docs/Protocol.md#cpu-workers) at safe checkpoints. See [recovery and limitations](SECURITY.md).
+
+CPU percentages describe a worker’s running time. A 50% target can use half of one core for a single-thread job or many cores for a parallel one. In a short test with two single-thread spin loops on Apple Silicon, 30/70 measured 29.8% and 69.4% of one core. The first worker returned to 99.9% alone and measured 40.4% with a 40% solo maximum. The chart shows system-wide utilization across all cores. These figures do not predict GPU throughput.
+
 ## Quick start
 
 <p><img src="Docs/priorities.png" width="383" alt="Priorities and token targets using simulated data"> <img src="Docs/engines.png" width="383" alt="Engine library using simulated online status"></p>
@@ -79,7 +102,6 @@ The two percentages on the sliders are **priorities**. A worker's live target de
 | --- | --- |
 | Auto | Share capacity across active workloads and return idle shares to busy workers. |
 | Adaptive | Use **••• → Set token goal** on a worker with live rate data. The app adjusts shares as measurements arrive. Enter zero to clear a goal. |
-| Fixed | Keep configured shares even when another workload is idle. |
 | Off | Release workload limits and keep monitoring. A fan session has its own Stop button. |
 
 For an oMLX server, **••• → Observe oMLX activity** can detect generation without changing the requesting client. This opt-in reads the port and key from the local oMLX settings and sends the key to the loopback activity endpoint. Only enable it for a trusted service. See [privacy and removal](PRIVACY.md).
@@ -158,6 +180,8 @@ python3 Tools/benchmark.py /path/to/llama-server /path/to/test.gguf
 ```
 
 ## How it compares
+
+[Kirv](https://github.com/Crux-One/kirv) and [cpulimit](https://github.com/opsengine/cpulimit) use process stop/resume for CPU control. We used the same operating-system mechanism in an independently written, opt-in launcher. It limits one child started for that job and adds a separate recovery process. Our default integration reuses the worker protocol for both resources.
 
 [GridCore](https://github.com/w512/GridCore) schedules requests around llama.cpp. GPU Coordinator works across cooperating engines and can change targets during a running job. It requires a safe yield point in the worker. [MacFanControl](https://github.com/raminsharifi/MacFanControl) focuses on fan control. GPU Coordinator can reduce submitted work even on a fanless Mac. Neither changing a fan curve nor observing a busy server gives the coordinator control over arbitrary Metal jobs.
 

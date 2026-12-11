@@ -4,9 +4,24 @@ All participants run as the same macOS user. The default directory is `~/Library
 
 1. Hold a shared BSD flock on `client-ID.lock` while busy. Close the file on idle or cancellation. Use `request-ID.lock` for observation only and `ready-ID.lock` for installed standby state. Never unlink an active lock file. Backends without explicit job boundaries can atomically refresh `pulse-ID` with `UNIX_SECONDS 1` every 100 ms during execution. A pulse expires after 450 ms.
 2. Read the atomically replaced `state.json`. A valid version is 1. Check a finite Unix timestamp with an age of 0 to 2 seconds and an integer `targets[ID]` from 1 to 100. Release limits on missing, invalid or stale data. The writer uses compact, sorted JSON for native compatibility. It checks activity every 125 ms and refreshes the heartbeat about every 650 ms.
-3. The `allocations` dictionary tracks priority reservations. `targets` controls pacing. A protected app normally gets a target of 100 even when its reservation is smaller. The optional §cooling§ object describes hardware readings, thermal pressure, the current scale and reduced IDs. Thermal pacing scales targets of cooperative clients only. It can include protected apps by explicit choice. Clients should always read §targets§ and never apply the scale twice. Other fields are informational. The coordinator can apply a limit only if the worker actually reads it.
+3. The `allocations` dictionary tracks priority reservations. `targets` controls pacing. A protected app normally gets a target of 100 even when its reservation is smaller. The optional `cooling` object describes hardware readings, thermal pressure, the current scale and reduced IDs. Thermal pacing scales targets of cooperative clients only. It can include protected apps by explicit choice. Clients should always read `targets` and never apply the scale twice. Other fields are informational. The coordinator can apply a limit only if the worker actually reads it.
 4. Measure completed batch time, including synchronization. For a target of P, yield approximately `elapsed × (100 − P) / P`. Check cancellation and updated targets during long waits. Keep batches short. Never block a thread needed for GPU completion or event signaling. Native gates cap each added delay at 100 ms, so very low shares may be unreachable.
 5. Optionally write `rate-ID` as `UNIX_SECONDS TOKENS_PER_SECOND` via atomic replacement roughly twice a second. Report aggregate recent output speed for the ID. Samples older than two seconds are ignored. Report no request IDs, text or model names.
+
+## CPU workers
+
+Version 1 adds an independent shared lock named `cpu-ID.lock` and a separate `cpuTargets` dictionary with the same freshness and validation rules. Hold that lock only during busy CPU phases. GPU-only clients can ignore both. CPU-only work must never acquire the GPU lock. Overlapping pipelines may use both on separate workers. Avoid nesting CPU and GPU sleeps around one unit of work. An older coordinator has no CPU targets, so the CPU worker runs freely.
+
+~~~python
+from gpucoord import Client
+
+with Client("encode", role="cpu") as worker:
+    for chunk in chunks:
+        with worker.batch():
+            encode(chunk)
+~~~
+
+Swift clients can call `GPUClient("encode", cpu: true, root: directory)`, then `begin()`, `batch { ... }` and `idle()`. Run on a dedicated worker thread. Each resource has its own 1–100 priority and optional maximum in policy.json. The fields are `weight`, `cpuWeight`, `gpuMax` and `cpuMax`. Missing CPU weights inherit GPU priorities until the first edit. Off bypasses ceilings. Existing C++ and Rust integrations remain GPU-only.
 
 ## Client examples
 

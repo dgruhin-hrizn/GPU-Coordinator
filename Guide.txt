@@ -1,4 +1,4 @@
-GPU Coordinator for Apple Silicon   /   0.3.4
+GPU Coordinator for Apple Silicon   /   0.4.0
 
 START HERE
 
@@ -6,7 +6,7 @@ Hover over controls for instructions. Start with Auto and use Engines to add a t
 
 The menu bar shows GPU load and measured fan speeds when available. Hover for fan targets, control modes and temperatures. Open the gear menu → Menu bar to choose a shorter display, just the fan speeds, GPU only, or a view with GPU average temperature. Reading speeds requires no administrator access. The fan icon follows the fastest measured speed at a reduced visual rate. Choose Gear → Menu bar → Animate fan to pause it. Reduce Motion also stops animation.
 
-Click the menu bar item to see a one-minute graph of overall GPU utilization. It cannot tell you how much GPU time each app used.
+Click the menu bar item to see a one-minute graph of overall utilization for the selected resource. It cannot tell you how much GPU time each app used.
 
 Choose Engines to see the registry. Adding a server enables checks on its listed local port. The optional library switch checks other listed servers until you close the panel. It never adds a priority automatically. Choose Add beside an engine, then change its port in the row menu if needed. An online server can be idle. A loaded model by itself creates no demand.
 
@@ -14,15 +14,23 @@ You can add up to twelve workloads. Two example entries start at 50% each. You c
 
 GREEN means an active cooperating lease or recent GPU completion. ORANGE means observed activity or a priority request. A gray dot means no active demand. An unconnected app needs an adapter to yield. A demand signal alone can only make other cooperating workers slow down.
 
+CPU AND GPU
+
+Choose GPU or CPU above the rows. Each has its own priorities totaling 100%. The first time you upgrade, the CPU sliders start at the existing GPU split. Drag either independently. A worker running alone gets full speed unless you select Set max… on that resource. Enter a whole percent and Save. Click Max again to clear. A maximum applies to connected workers even when protected. Separate opt-in thermal profiles can still reduce GPU activity for cooling.
+
+CPU and GPU use separate activity signals. A server observation or a Mac app opening requests GPU time only. CPU pacing needs a CPU worker. In a script use the Python Client with role="cpu" or the Swift GPUClient with cpu:true around busy CPU work. Close it on idle. The percentage is a target fraction of worker time, not a core count or an Activity Monitor limit.
+
+For a single-process CPU batch tool, add a named workload, select CPU → ••• → Copy CPU launch command. Paste in Terminal, append the program and arguments after -- and run. Requires Python 3. It briefly stops and resumes only its direct child. It cannot limit descendants. Avoid interactive, mixed GPU, deadline-sensitive and lock-holding programs. A recovery process tries to resume the child if the launcher exits. If both die during a pause, check the child identity and resume it with kill -CONT PID.
+
 CHOOSE A MODE
 
 Auto divides all available shares among active entries. One active app gets 100%. With priorities of 50, 30 and 20, the first two get approximately 63 and 37 when the third is idle.
 
 Adaptive starts with Auto. In an app's options choose Set token goal and enter a measured rate to aim for. From fresh samples, the coordinator adjusts by up to five percentage points per second outside an 8% tolerance. A goal can borrow up to 40 points. A donor keeps at least five points, or its smaller starting share. Missing rates and changes in the active set reset the corresponding boost. If every app needs extra time there may be no donor. Short requests can finish before the controller reacts. Enter zero to clear a goal.
 
-Fixed applies each active app's configured share even if the others are idle. Off sends 100% to all active workers and keeps monitoring.
+Old Fixed configurations open in Auto. Use Set max… on individual rows to keep a ceiling. Off sends 100% to all active workers and keeps monitoring.
 
-Keep at full speed exempts a selected worker from normal pauses. Thermal pacing can include protected workers if you explicitly choose that option. Its reserved priority still counts toward the total. This is useful when one interactive job is sensitive to latency. Allow pacing restores normal behavior. Protecting all workers removes the benefit of pacing.
+Keep at full speed exempts a GPU worker from priority pauses up to its maximum. Thermal pacing can include protected workers if you explicitly choose that option. Its reserved priority still counts toward the total. This is useful when one interactive job is sensitive to latency. Allow pacing restores normal behavior. Protecting all workers removes the benefit of pacing.
 
 Targets are approximate duty cycles. Metal assigns cores. Long GPU commands, simultaneous workers and timer granularity can cause substantial differences between a requested share and measured performance. No process is suspended. Measure background throughput as well as interactive speed.
 
