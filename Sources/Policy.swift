@@ -23,7 +23,10 @@ struct Policy: Codable, Equatable {
         .init(id: "comfyui", name: "ComfyUI", weight: 50, source: .client, adapter:"client"),
         .init(id: "omlx", name: "oMLX", weight: 50, source: .client, adapter:"client")
     ]
+    var thermal: ThermalPolicy? = nil
+    var boost: BoostSettings? = nil
     var valid: Bool {
+        (thermal?.valid ?? true) && (boost?.valid ?? true) &&
         (1...12).contains(apps.count) && Set(apps.map(\.id)).count == apps.count &&
         apps.allSatisfy { (1...100).contains($0.weight) && !$0.name.isEmpty && $0.name.count <= 80 &&
             (1...100000).contains($0.goal ?? 1) && (1...65535).contains($0.port ?? 1) &&
@@ -92,6 +95,7 @@ struct Snapshot: Codable, Equatable {
     var clients: [String] = []
     var status: [String:String] = [:]
     var load: Int? = nil
+    var cooling: CoolingStatus? = nil
     var allocations: [String:Int] = [:]
     var rates: [String:Double] = [:]
     var detected: [String] = []
@@ -108,6 +112,15 @@ struct Store {
     func prepare() throws {
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true,
                                                attributes: [.posixPermissions: 0o700])
+        let fd = open(root.path, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
+        guard fd >= 0 else { throw CocoaError(.fileReadNoPermission) }
+        defer { close(fd) }
+        var info = stat()
+        guard fstat(fd,&info) == 0, info.st_uid == getuid() else { throw CocoaError(.fileReadNoPermission) }
+        // Never chmod a directory supplied to a test or benchmark on the command line.
+        if root == Self.standard.root && info.st_mode & 0o077 != 0 {
+            guard fchmod(fd,0o700) == 0 else { throw CocoaError(.fileWriteNoPermission) }
+        }
     }
     func read<T: Decodable>(_ name: String, _ type: T.Type) -> T? {
         guard let bytes = try? Data(contentsOf:file(name)) else { return nil }

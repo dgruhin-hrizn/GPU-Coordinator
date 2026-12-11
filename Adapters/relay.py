@@ -45,10 +45,15 @@ class Handler(BaseHTTPRequestHandler):
     def forward(self, busy):
         self.close_connection = True
         port = self.server.server_port
-        if (self.headers.get("Host") not in (f"127.0.0.1:{port}", f"localhost:{port}") or
+        if (len(self.headers.get_all("Host", [])) != 1 or
+                self.headers.get("Host") not in (f"127.0.0.1:{port}", f"localhost:{port}") or
                 "Origin" in self.headers or "Sec-Fetch-Site" in self.headers or
                 "X-GPU-Coordinator-Relay" in self.headers):
             return self.send_error(403)
+        for name in ("Content-Type", "Authorization", "X-Api-Key", "Accept", "Anthropic-Version"):
+            values = self.headers.get_all(name, [])
+            if len(values) > 1 or any("\r" in v or "\n" in v for v in values):
+                return self.send_error(400)
         if self.path not in (POST if busy else GET):
             return self.send_error(404)
         lengths = self.headers.get_all("Content-Length", [])

@@ -2,6 +2,8 @@ import AppKit
 import SwiftUI
 import Foundation
 
+// The state directory and all new snapshots are private to this user.
+umask(0o077)
 let args = Array(CommandLine.arguments.dropFirst())
 let preview = args.first == "--preview"
 let headless = args.first == "--serve"
@@ -56,8 +58,19 @@ final class AppDelegate:NSObject, NSApplicationDelegate, NSPopoverDelegate {
             controller.snap.rates = ["omlx":87.3]
             controller.snap.detected = ["llama","ollama"]
             controller.snap.status["llama"] = "Idle · observed"
+            var hw = HardwareSample(temperatures:[68,72,76,78],fans:[1480,1490],fanCount:2)
+            hw.canBoost = true
+            controller.snap.cooling = CoolingStatus(pressure:.nominal,hardware:hw)
+            if args.contains("--thermal") || args.contains("--fans") {
+                controller.thermalOpen = true
+                controller.fanTab = args.contains("--fans")
+                controller.policy.thermal = ThermalPolicy(profile:.custom)
+                controller.policy.boost = BoostSettings(preset:.custom)
+                controller.snap.cooling?.scale = 88
+                controller.snap.cooling?.reason = "GPU average"
+            }
             if args.contains("--add") { controller.adding = true }
-            if args.contains("--catalog") { controller.catalog = true }
+            if args.contains("--catalog") { controller.catalog = true; controller.scanLibrary = true }
             DispatchQueue.main.asyncAfter(deadline:.now()+0.35) { self.capture() }
             return
         }
@@ -83,13 +96,13 @@ final class AppDelegate:NSObject, NSApplicationDelegate, NSPopoverDelegate {
         try? FileManager.default.removeItem(at:store.root)
         NSApp.terminate(nil)
     }
+    func applicationWillTerminate(_ notification:Notification) { controller?.boost.stop() }
     func popoverDidClose(_ notification: Notification) {
-        controller.engine.discovery.scanning = false
+        controller.scanLibrary = false
     }
     @objc func toggle() {
         if popover.isShown { popover.performClose(nil) }
         else if let button = item.button {
-            controller.engine.discovery.scanning = controller.catalog
             NSApp.activate(ignoringOtherApps:true)
             popover.contentSize = host.view.fittingSize
             popover.show(relativeTo:button.bounds,of:button,preferredEdge:.minY)

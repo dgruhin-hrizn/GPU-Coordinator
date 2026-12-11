@@ -1,0 +1,35 @@
+# Privacy and permissions
+
+GPU Coordinator 0.3.0 · December 10, 2026
+
+**No account, analytics, ads, crash uploader, cloud backend or automatic updater.** The coordinator has no service that receives your data. A fresh installation uses local files and hardware readings. It makes no HTTP probes until you choose an integration or explicitly check the engine library. An upgrade keeps previously configured observers. The app runs as a normal, unsandboxed macOS process.
+
+## What crosses a boundary
+
+| Feature | Data the coordinator can see | Destination and control |
+| --- | --- | --- |
+| Scheduling | IDs, labels, weights, recent activity, throughput and requested duty cycles | Files shared with other processes under your macOS account. Remove a row to stop scheduling that ID. |
+| Hardware | System GPU utilization, thermal pressure, GPU temperature channels, fan speeds and available modes | Read locally via macOS and IOKit. The latest summary goes into the state file. The one-minute load graph lives in memory. |
+| App focus or launch | Frontmost bundle identifier and whether selected applications are running | Enabled by adding an app with this trigger. Remove its row to stop. No screen or keystroke capture. |
+| Engine checks | Status, metrics, versions and sometimes model lists in the HTTP response | HTTP GET to 127.0.0.1 on the configured port. Remove the entry to stop. The optional library switch checks additional [registry](Registry/engines.json) entries until you close the library or popover. |
+| oMLX observation | Port and API key from `~/.omlx/settings.json`, activity response including model metadata and rates | After opting in, the configured key goes as a bearer token to `127.0.0.1` on the configured port at `/admin/api/activity`. Choose **Stop observing oMLX** to stop polling. Use SDK signals to avoid granting key access. |
+| Older configurations | ComfyUI queue status and a local priority lock | Legacy ComfyUI rows without an adapter can check `127.0.0.1:8188/prompt`. Remove and re-add as an SDK client to stop this check. |
+| Optional Python relay | Raw request bodies, prompts, media, responses and selected authentication headers in memory | Started manually. Listens only on 127.0.0.1 and forwards to one specified loopback port. Stop it with Control-C and restore the client URL. No request or body logging. |
+| Optional adapters | Work inside the engine or call a local command, such as `lms ps --json` | Run only when you configure or invoke them. Review [setup and removal](Docs/Adapters.md) and each engine's own privacy behavior. |
+| Clipboard | A workload ID or a relay command | Only written when you choose Copy. Clipboard managers and Universal Clipboard may retain the result. |
+
+**Trust the local service first.** Loopback restricts the destination to this computer. It does not prove which process owns the port. A different process could impersonate an engine, receive a key or send incorrect activity information. The [probe](Sources/Engine.swift) rejects redirects and limits response bytes. The [relay](Adapters/relay.py) rejects browser-origin headers and redirects but has no client authentication. Other local users or programs may still reach it. Avoid the relay on shared or untrusted systems. Third-party engines may log or send data elsewhere.
+
+## What remains on disk
+
+The coordinator creates `~/Library/Application Support/GPU Coordinator` with owner-only access. `policy.json` holds your settings, workload labels, IDs, ports and optional bundle identifiers, thermal preferences and curves. `state.json` is replaced with the latest status, targets, GPU readings and rates. Lock files, the most recent rate or pulse for an ID, and an optional user-supplied `adapters.json` can remain after quit. Expiration stops scheduling effects, not storage. There is no history database. The coordinator does not save API keys, server-returned model lists, prompts or generated output. Names you type may themselves identify private work.
+
+The public app requires no administrator, Accessibility, Screen Recording or Full Disk Access grant. The separate [fan-enabled source build](Docs/Thermals.md) can request administrator authorization for a single temporary helper session. A private Unix socket and staged helper are normally removed on exit. No password is collected by the app. No background service or login item is installed.
+
+## Stop and remove
+
+1. If using the experimental build, stop boost and verify automatic fan mode first. Stop any relays, restore original client URLs and remove optional hooks or wrappers you installed separately. A separate plugin may have its own fallback policy.
+2. Quit from the gear menu. Remove any login item you added and move the application to the Trash.
+3. In Finder, use **Go → Go to Folder** and enter `~/Library/Application Support/GPU Coordinator`. After all clients have stopped, trash that folder to erase settings and signals. Empty the Trash if appropriate. Independently managed backups, operating system records, pasteboards and third-party engine data have their own retention.
+
+The project uses GitHub for source, releases and support. Visiting GitHub or posting information there is subject to [GitHub's privacy statement](https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement). Public issues are public. Share only invented examples and redacted numbers. [Report security or privacy problems privately](https://github.com/dgruhin-hrizn/GPU-Coordinator/security/advisories/new).

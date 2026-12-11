@@ -1,0 +1,30 @@
+name: Tests
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  apple-silicon:
+    runs-on: macos-15
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Show toolchain and require Rust
+        run: |
+          test "$(uname -m)" = arm64
+          swiftc --version
+          python3 --version
+          cargo --version
+          rustc --version
+      - name: Build and test the standard app, SDKs, local servers and simulated fans
+        run: ./test.sh
+      - name: Compile the optional build without starting its helper
+        run: |
+          ./build.sh --with-fan-boost
+          codesign --verify --strict --deep "build/boost/GPU Coordinator.app"
+          python3 Tools/check_bundle.py

@@ -38,7 +38,10 @@ final class LocalProbe: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
     func fetch(_ port: Int, _ path:String, key:String? = nil) async -> Data? {
         guard (1...65535).contains(port), let url = URL(string:"http://127.0.0.1:\(port)/\(path)") else { return nil }
         var req = URLRequest(url:url)
-        if let key = key, !key.isEmpty { req.setValue("Bearer " + key, forHTTPHeaderField:"Authorization") }
+        if let key, !key.isEmpty {
+            guard key.utf8.count <= 8192, key.utf8.allSatisfy({ (33...126).contains($0) }) else { return nil }
+            req.setValue("Bearer " + key, forHTTPHeaderField:"Authorization")
+        }
         guard let (stream,response) = try? await session.bytes(for:req),
               (response as? HTTPURLResponse)?.statusCode == 200 else { return nil }
         var data = Data()
@@ -69,9 +72,11 @@ final class LocalProbe: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
         let settings = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".omlx/settings.json")
         guard let data = try? Data(contentsOf:settings),
               let config = (try? JSONSerialization.jsonObject(with:data)) as? JSON else { return nil }
-        let port = (config["server"] as? JSON)?["port"] as? Int ?? 8000
+        let configuredPort = (config["server"] as? JSON)?["port"] as? Int
         let key = (config["auth"] as? JSON)?["api_key"] as? String
-        guard let json = await get(port,"admin/api/activity",key:key) else { return nil }
+        // Never guess where to send a credential when the port is missing.
+        guard configuredPort != nil || (key ?? "").isEmpty,
+              let json = await get(configuredPort ?? 8000,"admin/api/activity",key:key) else { return nil }
         guard let active = Self.generating(json) else { return nil }
         let models = (json["active_models"] as? JSON)?["models"] as? [JSON] ?? []
         let rate = models.flatMap { $0["generating"] as? [JSON] ?? [] }
@@ -92,6 +97,8 @@ final class Engine {
     private var omlx: Signal?
     private var lastActivity = Date.distantPast
     private var feedback = Feedback()
+    private var thermalController = ThermalController()
+    private let sensors = ThermalMonitor()
     private var lastIdle = [String:Double]()
     let discovery: Discovery
     var lab = false
@@ -108,8 +115,8 @@ final class Engine {
     var offline = false
     init(_ store: Store) throws {
         self.store = store
-        discovery = Discovery(store)
         try store.prepare()
+        discovery = Discovery(store)
         lockFD = open(store.file("engine.lock").path, O_RDWR|O_CREAT|O_NOFOLLOW|O_CLOEXEC, 0o600)
         guard lockFD >= 0 && flock(lockFD, LOCK_EX|LOCK_NB) == 0 else {
             throw NSError(domain:"GPUCoordinator",code:2,userInfo:[NSLocalizedDescriptionKey:"Another coordinator is running or the data folder is unavailable."])
@@ -211,13 +218,22 @@ final class Engine {
             if !active.contains(app.id) { lastIdle[app.id] = now.timeIntervalSince1970 }
             snap.status[app.id] = detail
         }
-        snap.allocations = feedback.allocate(policy,active,rates:snap.rates,now:now.timeIntervalSince1970)
+        let thermal = policy.thermal ?? ThermalPolicy()
+        let uptime = ProcessInfo.processInfo.systemUptime
+        let isolated = offline || lab
+        var cooling = thermalController.update(thermal,mode:policy.mode,
+            pressure:isolated ? .nominal : .system,
+            hardware:isolated ? HardwareSample() : sensors.read(now:uptime),now:uptime)
+        // Keep the throughput controller from compensating for a thermal reduction.
+        snap.allocations = feedback.allocate(policy,active,rates:cooling.scale < 100 ? [:] : snap.rates,now:uptime)
         snap.targets = snap.allocations
         // Protected workloads still reserve a share, while their own gate stays open.
         for app in policy.apps where app.protect == true && active.contains(app.id) {
             snap.targets[app.id] = 100
             if live.contains(app.id) { snap.status[app.id] = "Protected · full speed" }
         }
+        ThermalController.apply(thermal,status:&cooling,apps:policy.apps,snapshot:&snap)
+        snap.cooling = cooling
         if last != snap || now.timeIntervalSince(lastWrite) > 0.65 {
             var stamped = snap
             stamped.timestamp = now.timeIntervalSince1970

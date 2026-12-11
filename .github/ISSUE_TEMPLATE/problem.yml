@@ -1,0 +1,29 @@
+name: Bug or compatibility report
+description: Share a minimal, redacted example of a problem.
+body:
+  - type: markdown
+    attributes:
+      value: |
+        This form is public. [Disclose vulnerabilities privately](https://github.com/dgruhin-hrizn/GPU-Coordinator/security/advisories/new).
+        Omit logs, screenshots with identifying details, policy files, prompts, paths, usernames, keys and device identifiers.
+  - type: input
+    id: versions
+    attributes:
+      label: Coordinator version, build type, macOS and chip family
+      placeholder: 0.3.0, standard, macOS 15, M2 Pro
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps using generic workloads and settings
+      description: Include the engine and adapter versions if relevant. Do not reproduce a hardware fault.
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: Expected and actual behavior
+      description: For throughput problems, include interactive speed and background progress with pacing off and on.
+    validations:
+      required: true

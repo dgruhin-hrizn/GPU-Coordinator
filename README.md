@@ -2,7 +2,15 @@
 
 GPU Coordinator is a macOS menu bar app that helps local AI workloads share an Apple Silicon GPU. A background job can give an interactive request room to run, then return to full speed when the request ends.
 
-[Download for Apple Silicon](https://github.com/dgruhin-hrizn/GPU-Coordinator/releases) · [Connect an engine](Docs/Adapters.md) · [Contribute](CONTRIBUTING.md)
+**Free · MIT · Apple Silicon · macOS 14+**
+
+[Releases](https://github.com/dgruhin-hrizn/GPU-Coordinator/releases) · [Verify a download](Docs/Verification.md) · [Privacy](PRIVACY.md) · [Security](SECURITY.md) · [Connect an engine](Docs/Adapters.md) · [Contribute](CONTRIBUTING.md)
+
+[![Tests](https://github.com/dgruhin-hrizn/GPU-Coordinator/actions/workflows/ci.yml/badge.svg)](https://github.com/dgruhin-hrizn/GPU-Coordinator/actions/workflows/ci.yml)
+
+> **Before you install**
+>
+> At least one workload needs a pacing adapter. The standard app has no administrator prompt, fan writer, analytics or cloud service. It is ad hoc signed and has no Apple Developer ID signature or notarization. You can [review and build it locally](Docs/Verification.md#build-and-inspect-locally). Development used substantial AI assistance. There has been no independent security audit.
 
 ## Why we built it
 
@@ -11,6 +19,8 @@ We wanted to ask a local language model a question while a long render was runni
 Our first prototype let the renderer pause between batches of GPU work while the model was generating. Putting that pause in the worker meant we could leave saved workflows alone. We then split the responsibility so other apps could join in. Each worker knows **where it can safely pause**. GPU Coordinator watches demand and tells each worker **how much to yield**.
 
 <p><img src="Docs/priorities.png" width="383" alt="Priorities and token targets using simulated data"> <img src="Docs/engines.png" width="383" alt="Engine library using simulated online status"></p>
+
+*Screenshots use simulated activity and settings.*
 
 ## How it works
 
@@ -34,7 +44,7 @@ The two percentages on the sliders are **priorities**. A worker's live target de
 
 ## Quick start
 
-Use an Apple Silicon Mac with macOS 14 or later. [Download the release](https://github.com/dgruhin-hrizn/GPU-Coordinator/releases) or build locally with the Xcode command line tools. The release app is ad hoc signed and has no Apple notarization. If Gatekeeper blocks it, build from reviewed source.
+[Verify a release](Docs/Verification.md) or review the source and build with the Xcode command line tools. From the repository root, run
 
 ```sh
 ./build.sh
@@ -46,7 +56,13 @@ open "build/GPU Coordinator.app"
 3. Choose **Auto** and start at 50/50. For latency-sensitive inference, select **Keep at full speed** on its row. This reserves its priority but keeps its own submission gate open. Only the other workers yield. Use **Allow pacing** to reverse it.
 4. For a worker with live token counts, enter a goal and choose **Adaptive**. If no rates arrive, Auto behavior applies. **Fixed** keeps idle shares unused. **Off** releases pacing. See [the user guide](Guide.txt) for tradeoffs and setup.
 
-No kernel extension, administrator access, remote account or cloud service is required. Only one coordinator can own a settings directory. To run without the menu app, quit it and run `"build/GPU Coordinator.app/Contents/MacOS/GPUCoordinator" --serve`.
+No kernel extension or remote account is required. Only one coordinator can own a settings directory. To run without the menu app, quit it and run `"build/GPU Coordinator.app/Contents/MacOS/GPUCoordinator" --serve`.
+
+## Thermals
+
+Open **Thermals** to see macOS thermal pressure, fan RPM and the average and hottest available GPU temperatures. **Monitor** is the default. **Auto** reduces cooperating workloads when the system reports serious or critical thermal pressure, including on fanless Macs. **Quiet**, **Sustained** and **Custom** can also react to temperature. Hardware readings vary by model. GPU average is calculated across valid channels.
+
+The standard release leaves the fans with macOS. An experimental [source-only fan build](Docs/Thermals.md#experimental-fan-boost) adds a separate, administrator-authorized session with a 30-minute limit and automatic handback attempts. **Physical writes are unverified.** Read the [compatibility, simulated tests and failure guidance](Docs/Thermals.md) before considering it.
 
 ## Integrations
 
@@ -85,9 +101,13 @@ Reproduce the comparison after [building the patched llama-server](Docs/Adapters
 python3 Tools/benchmark.py /path/to/llama-server /path/to/test.gguf
 ```
 
+## How it compares
+
+[GridCore](https://github.com/w512/GridCore) schedules requests around llama.cpp. GPU Coordinator works across cooperating engines and can change targets during a running job. It requires a safe yield point in the worker. [MacFanControl](https://github.com/raminsharifi/MacFanControl) focuses on fan control. GPU Coordinator can reduce submitted work even on a fanless Mac. Neither changing a fan curve nor observing a busy server gives the coordinator control over arbitrary Metal jobs.
+
 ## Help improve GPU Coordinator
 
-You can help even if you don’t write Swift. [Report a workload pair](https://github.com/dgruhin-hrizn/GPU-Coordinator/issues/new) with the interactive speed and background progress you saw with pacing off and on. Please use generic workload descriptions and omit prompts, files, credentials and private machine details.
+You can help even if you don’t write Swift. [Report a workload pair](https://github.com/dgruhin-hrizn/GPU-Coordinator/issues/new/choose) with the interactive speed and background progress you saw with pacing off and on. Please use generic workload descriptions and omit prompts, files, credentials and private machine details.
 
 If you maintain an engine, start by signaling when a request is active. If you also control its GPU submission loop, the [Python, Swift, C++ and Rust examples](Docs/Protocol.md#client-examples) show where to yield. The [contributor guide](CONTRIBUTING.md) includes a model-free test, a map of the code and specific experiments that would help improve the scheduler.
 
@@ -95,6 +115,8 @@ If you maintain an engine, start by signaling when a request is active. If you a
 
 Run `./test.sh` with Python 3.10+, Swift and clang++. The Rust test runs when Cargo and rustc 1.89+ are available. Tests use isolated directories, fake local servers and synthetic work. No installed model or running inference engine is needed.
 
-The default settings directory is `~/Library/Application Support/GPU Coordinator`. It holds local names, IDs, ports, bundle identifiers, priorities, signals and rates. The coordinator never downloads executable adapters. It checks specific loopback endpoints for configured engines and while the library is open. The optional relay sees request data in transit. It does not record bodies. The optional oMLX API observer reads a local key in memory. Read [the privacy notes](Guide.txt) before enabling integrations. Treat other processes running as your user as trusted.
+A fresh install uses local SDK signals. Adding a server enables loopback checks. Scanning other library entries is optional. An upgrade keeps existing observers. The oMLX observer can read a local API key. The optional relay sees request bodies and authentication headers in memory. Only use trusted ports and software on this Mac.
+
+[Privacy, data retention and removal](PRIVACY.md) · [Report a vulnerability privately](https://github.com/dgruhin-hrizn/GPU-Coordinator/security/advisories/new) · [Build and release checks](Docs/Verification.md) · [Changes](CHANGELOG.md)
 
 [MIT license](LICENSE). Third-party engines, the separate plugin and model files retain their own licenses.

@@ -10,7 +10,9 @@ struct CatalogPanel: View {
                 Spacer()
                 Button("Done") { model.showCatalog(false) }.keyboardShortcut(.defaultAction)
             }
-            Text("While open, the library checks supported APIs on this Mac. Add an engine to give it a priority. A server can be online and idle.")
+            Toggle("Check other local servers while this library is open",isOn:$model.scanLibrary)
+                .font(.system(size:12))
+            Text("Adding a server enables checks at its listed port on 127.0.0.1. An online server can be idle.")
                 .font(.system(size:12)).foregroundColor(muted).fixedSize(horizontal:false,vertical:true)
             ScrollView {
                 VStack(spacing:0) {
@@ -55,7 +57,7 @@ extension Controller {
     func showCatalog(_ show: Bool) {
         adding = false
         catalog = show
-        engine.discovery.scanning = show
+        scanLibrary = false
     }
     func toggleObservation(_ app: Workload) {
         if app.source != .generation {

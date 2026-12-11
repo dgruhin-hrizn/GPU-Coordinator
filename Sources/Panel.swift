@@ -15,6 +15,12 @@ final class Controller: ObservableObject {
     @Published var message = ""
     @Published var adding = false
     @Published var catalog = false
+    @Published var scanLibrary = false {
+        didSet { engine.discovery.scanning = scanLibrary && catalog }
+    }
+    @Published var thermalOpen = false
+    @Published var fanTab = false
+    let boost = BoostSession(simulation:CommandLine.arguments.contains("--preview"))
     @Published var name = ""
     @Published var source = Source.client
     @Published var bundleID: String?
@@ -48,6 +54,7 @@ final class Controller: ObservableObject {
                 }
             }
             let now = try engine.tick(policy)
+            boost.tick(now,policy:thermal,settings:fanSettings)
             if now != snap { snap = now; onTick?(now) }
             if let load = now.load, Date().timeIntervalSince(lastPoint) >= 1 {
                 history = Array((history + [load]).suffix(60))
@@ -103,16 +110,17 @@ struct AppRow: View {
 
     var body: some View {
         let participating = model.snap.clients.contains(app.id)
-        let active = model.snap.allocations[app.id] ?? model.snap.targets[app.id]
+        let limited = model.snap.cooling?.reduced.contains(app.id) ?? false
+        let active = limited ? model.snap.targets[app.id] : (model.snap.allocations[app.id] ?? model.snap.targets[app.id])
         VStack(spacing:5) {
             HStack(spacing:8) {
                 RoundedRectangle(cornerRadius:3).fill(color).frame(width:10,height:10)
                 Text(app.name).font(.system(size:14,weight:.semibold)).lineLimit(1)
                 Spacer()
                 if let target = active {
-                    Text((app.protect == true ? "Reserved " : participating ? "Target " : "Demand ") + "\(target)%")
+                    Text((app.protect == true && !limited ? "Reserved " : participating ? "Target " : "Demand ") + "\(target)%")
                         .font(.system(size:11,weight:.medium)).foregroundColor(participating ? mint : muted)
-                        .help(app.protect == true ? "Reserved share. This workload can run at full speed." : participating ? "Reported target for the cooperating client" : "Observed activity can make other apps yield. This app has no connected pacing client.")
+                        .help(limited ? "Thermal pacing is reducing this target." : app.protect == true ? "Reserved share. This workload can run at full speed." : participating ? "Reported target for the cooperating client" : "Observed activity can make other apps yield. This app has no connected pacing client.")
                 }
                 Menu {
                     Button("Copy app ID  ·  " + app.id) {
@@ -214,6 +222,11 @@ struct Panel: View {
                     }
                     Divider()
                     Button("Show settings folder") { NSWorkspace.shared.open(model.store.root) }
+                    Button("Privacy and permissions") {
+                        if let path = Bundle.main.url(forResource:"PRIVACY",withExtension:"md") {
+                            NSWorkspace.shared.open([path], withApplicationAt:URL(fileURLWithPath:"/System/Applications/TextEdit.app"),configuration:NSWorkspace.OpenConfiguration())
+                        }
+                    }
                     Button("Open integration guide") {
                         if let path = Bundle.main.url(forResource:"Guide",withExtension:"txt") { NSWorkspace.shared.open(path) }
                     }
@@ -222,7 +235,9 @@ struct Panel: View {
                 } label: { Image(systemName:"gearshape").font(.system(size:15)) }
                     .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().accessibilityLabel("Settings and presets")
             }.padding(.bottom,16)
-            if model.catalog {
+            if model.thermalOpen {
+                ThermalPanel(model:model,boost:model.boost)
+            } else if model.catalog {
                 CatalogPanel(model:model)
             } else {
             HStack(spacing:14) {
@@ -232,6 +247,7 @@ struct Panel: View {
                 }.frame(width:97,alignment:.leading)
                 Sparkline(values:model.history).frame(height:38).padding(.trailing,4).accessibilityLabel("Last minute of system GPU load")
             }.padding(14).background(RoundedRectangle(cornerRadius:13).fill(.white.opacity(0.055)))
+            ThermalBar(model:model,boost:model.boost)
             Picker("Mode", selection:Binding(get:{model.policy.mode},set:{ mode in model.update { $0.mode = mode } })) {
                 ForEach(Mode.allCases,id:\.self) { m in Text(m.rawValue).tag(m) }
             }.pickerStyle(.segmented).labelsHidden().padding(.top,16)

@@ -1,10 +1,10 @@
-GPU Coordinator for Apple Silicon   /   0.2.0
+GPU Coordinator for Apple Silicon   /   0.3.0
 
 START HERE
 
 Open the chip in the menu bar. The number and graph show overall device utilization over the last minute when macOS exposes it. They cannot tell you how much GPU time each app used.
 
-Choose Engines to see the registry. While the library is visible, the app checks recognized server APIs on their suggested local ports. It never adds a priority automatically. Choose Add beside an engine, then change its port in the row menu if needed. An online server can be idle. A loaded model by itself creates no demand.
+Choose Engines to see the registry. Adding a server enables checks on its listed local port. The optional library switch checks other listed servers until you close the panel. It never adds a priority automatically. Choose Add beside an engine, then change its port in the row menu if needed. An online server can be idle. A loaded model by itself creates no demand.
 
 You can add up to twelve workloads. Two example entries start at 50% each. You can remove either once another entry exists. The sliders and steppers keep all shares positive and the total at 100%. Moving one proportionally adjusts the rest. Choose Equalize to reset the split.
 
@@ -18,9 +18,15 @@ Adaptive starts with Auto. In an app's options choose Set token goal and enter a
 
 Fixed applies each active app's configured share even if the others are idle. Off sends 100% to all active workers and keeps monitoring.
 
-Keep at full speed exempts a selected worker from pauses in every mode. Its reserved priority still counts toward the total. This is useful when one interactive job is sensitive to latency. Allow pacing restores normal behavior. Protecting all workers removes the benefit of pacing.
+Keep at full speed exempts a selected worker from normal pauses. Thermal pacing can include protected workers if you explicitly choose that option. Its reserved priority still counts toward the total. This is useful when one interactive job is sensitive to latency. Allow pacing restores normal behavior. Protecting all workers removes the benefit of pacing.
 
 Targets are approximate duty cycles. Metal assigns cores. Long GPU commands, simultaneous workers and timer granularity can cause substantial differences between a requested share and measured performance. No process is suspended. Measure background throughput as well as interactive speed.
+
+THERMALS
+
+Monitor is the default. It displays macOS thermal pressure, fan speeds and GPU temperatures when available. GPU average is computed across valid readings. Auto reduces cooperating work under serious or critical pressure. Quiet, Sustained and Custom can also react to temperature. A scale of 80% changes a 50% worker target to 40%. Protected workers are exempt unless you include them. Off disables thermal pacing.
+
+The standard app has no fan writer. A separate experimental source build adds Fan boost. It requires administrator authorization for one session up to 30 minutes. Leave other fan controllers closed. Off in the scheduler does not end an authorized boost. Choose Stop boost and verify automatic mode before quitting. Forced helper termination or a firmware error can prevent handback. Stop heavy work and restart the Mac if you cannot verify automatic control. Physical writes have not been validated.
 
 ADD A WORKLOAD
 
@@ -32,7 +38,7 @@ To use an API relay, choose Copy relay command and run it in Terminal with Pytho
 
 LOCAL DATA AND EXIT
 
-The gear menu reveals the settings folder. It contains policy.json, the current state.json, numeric samples and lock files. Lock files can remain after work ends. Only held locks indicate activity. A client crash releases its locks. A stale snapshot releases the SDK limit in about two seconds. Some plugins can resume their own standalone policy when this app exits. To keep a connected plugin unrestricted, select Off and keep the coordinator running.
+The gear menu opens Privacy and permissions and reveals the settings folder. It contains policy.json, the current state.json, the last hardware and throughput samples and lock files. Lock files can remain after work ends. Only held locks indicate activity. A client crash releases its locks. A stale snapshot releases the SDK limit in about two seconds. Some plugins can resume their own standalone policy when this app exits. To keep a connected plugin unrestricted, select Off and keep the coordinator running.
 
 Fresh installs start with SDK signals. To observe oMLX directly, choose Observe oMLX activity in its menu. This reads the port and key from ~/.omlx/settings.json and sends the key only to the configured local loopback activity endpoint. Enable it only if you trust the process on that port. Stop observing oMLX disables those reads. Earlier configurations keep their selected observation settings and may also check the local ComfyUI queue on port 8188.
 

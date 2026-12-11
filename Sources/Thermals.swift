@@ -1,0 +1,181 @@
+import Foundation
+
+enum CoolingProfile: String, Codable, CaseIterable {
+    case monitor = "Monitor", automatic = "Auto", quiet = "Quiet", sustained = "Sustained", custom = "Custom"
+}
+enum TemperatureSource: String, Codable, CaseIterable {
+    case average = "GPU average", hottest = "Hottest GPU"
+}
+enum Pressure: String, Codable, CaseIterable {
+    case nominal = "Nominal", fair = "Fair", serious = "Serious", critical = "Critical", unknown = "Unknown"
+    static var system: Pressure {
+        switch ProcessInfo.processInfo.thermalState {
+        case .nominal: return .nominal
+        case .fair: return .fair
+        case .serious: return .serious
+        case .critical: return .critical
+        @unknown default: return .unknown
+        }
+    }
+}
+
+struct ThermalPolicy: Codable, Equatable {
+    var profile: CoolingProfile = .monitor
+    var source: TemperatureSource = .average
+    var start = 70
+    var end = 85
+    var floor = 50
+    var recovery = 10
+    var includeProtected = false
+
+    var valid: Bool {
+        (40...90).contains(start) && ((start+5)...100).contains(end)
+            && (10...95).contains(floor) && (3...60).contains(recovery)
+    }
+    // Workload preferences, not hardware temperature ratings.
+    var curve: (start:Int,end:Int,floor:Int)? {
+        switch profile {
+        case .quiet: return (60,80,40)
+        case .sustained: return (75,90,65)
+        case .custom: return (start,end,floor)
+        case .monitor, .automatic: return nil
+        }
+    }
+    func pressureScale(_ p:Pressure) -> Int {
+        guard profile != .monitor else { return 100 }
+        switch p {
+        case .nominal, .unknown: return 100
+        case .fair: return profile == .quiet ? 85 : 100
+        case .serious: return 60
+        case .critical: return 25
+        }
+    }
+    func temperatureScale(_ degrees:Double?) -> Int {
+        guard let curve, let t = degrees, t.isFinite, valid else { return 100 }
+        let position = max(0,min(1,(t-Double(curve.start))/Double(curve.end-curve.start)))
+        return 100 - Int((position * Double(100-curve.floor)).rounded())
+    }
+}
+
+struct HardwareSample: Equatable, Codable {
+    var average: Double?
+    var hottest: Double?
+    var channels = 0
+    var fans: [Int] = []
+    var canBoost = false
+    var fanCount: Int?
+    init(temperatures: [Double] = [], fans: [Int] = [], fanCount: Int? = nil) {
+        // Some inactive Apple Silicon channels return a fixed 40.0 sentinel.
+        let valid = temperatures.filter { $0.isFinite && (15...120).contains($0) && $0 != 40 }
+        channels = valid.count
+        if let hi = valid.max() {
+            average = ((valid.reduce(0,+) / Double(valid.count))*10).rounded()/10
+            hottest = (hi*10).rounded()/10
+        }
+        self.fanCount = fanCount
+        if let count = fanCount, count == fans.count, fans.allSatisfy({ (0...20000).contains($0) }) {
+            self.fans = fans
+        }
+    }
+    func temperature(_ source:TemperatureSource) -> Double? {
+        source == .average ? average : hottest
+    }
+}
+
+struct CoolingStatus: Codable, Equatable {
+    var pressure: Pressure = .unknown
+    var hardware = HardwareSample()
+    var scale = 100
+    var reason = "Monitoring"
+    var reduced: [String] = []
+}
+
+// Hardware access is read-only and serialized off the scheduling thread.
+// Expire missing readings independently of the public macOS pressure signal.
+final class ThermalMonitor: @unchecked Sendable {
+    private let worker = DispatchQueue(label:"local.gpucoordinator.sensors",qos:.utility)
+    private var reader: SensorReader?  // worker only
+    private var sample = HardwareSample()
+    private var stamp = -Double.infinity
+    private var nextRead = -Double.infinity
+    private var busy = false
+
+    func read(now:Double) -> HardwareSample {
+        if now >= nextRead && !busy {
+            busy = true
+            nextRead = now + 2
+            worker.async {
+                if self.reader == nil { self.reader = SensorReader() }
+                let data = self.reader?.sample()
+                var current = HardwareSample(temperatures:data?.gpu ?? [], fans:data?.fans ?? [],fanCount:data?.count)
+                if let rows = self.reader?.states() {
+                    current.canBoost = !rows.isEmpty && rows.allSatisfy { $0.mode == 0 }
+                }
+                let value = current
+                let unavailable = value.channels == 0 && value.fans.isEmpty
+                if unavailable { self.reader = nil }
+                DispatchQueue.main.async {
+                    self.busy = false
+                    self.sample = value
+                    self.stamp = now
+                    if unavailable { self.nextRead = now + 30 }
+                }
+            }
+        }
+        return now-stamp < 6 ? sample : HardwareSample()
+    }
+}
+
+struct ThermalController {
+    private var lastPolicy: ThermalPolicy?
+    private var scale = 100
+    private var recoveringSince: Double?
+    private var lastStep = -Double.infinity
+
+    mutating func update(_ policy: ThermalPolicy, mode: Mode, pressure: Pressure,
+                         hardware: HardwareSample, now: Double) -> CoolingStatus {
+        var status = CoolingStatus(pressure:pressure,hardware:hardware)
+        if policy != lastPolicy || mode == .off || policy.profile == .monitor {
+            scale = 100
+            recoveringSince = nil
+            lastPolicy = policy
+        }
+        guard mode != .off, policy.profile != .monitor else {
+            status.reason = mode == .off ? "Pacing off" : "Monitoring"
+            return status
+        }
+        let pressureLimit = policy.pressureScale(pressure)
+        let tempLimit = policy.temperatureScale(hardware.temperature(policy.source))
+        let desired = min(pressureLimit,tempLimit)
+        if desired <= scale {
+            scale = desired
+            recoveringSince = nil
+        } else {
+            if recoveringSince == nil { recoveringSince = now }
+            if now - (recoveringSince ?? now) >= Double(policy.recovery), now-lastStep >= 2 {
+                scale = min(desired,scale+5)
+                lastStep = now
+            }
+        }
+        status.scale = scale
+        if scale < desired { status.reason = "Cooling down" }
+        else if scale == 100 { status.reason = "No reduction" }
+        else if pressureLimit <= tempLimit { status.reason = "Thermal pressure" }
+        else { status.reason = policy.source.rawValue }
+        return status
+    }
+
+    static func apply(_ policy: ThermalPolicy, status: inout CoolingStatus,
+                      apps: [Workload], snapshot: inout Snapshot) {
+        guard snapshot.mode != .off, status.scale < 100 else { return }
+        for app in apps where snapshot.clients.contains(app.id) {
+            guard policy.includeProtected || app.protect != true,
+                  let share = snapshot.targets[app.id] else { continue }
+            let limited = max(1,share*status.scale/100)
+            guard limited < share else { continue }
+            snapshot.targets[app.id] = limited
+            snapshot.status[app.id] = "Thermal pacing · \(limited)% target"
+            status.reduced.append(app.id)
+        }
+    }
+}

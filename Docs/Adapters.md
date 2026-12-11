@@ -4,7 +4,7 @@ Use a single workload ID across observers and clients for the same work. A conne
 
 ## Local servers
 
-Open **Engines**. The library checks a small registry of loopback APIs while visible, and the coordinator keeps checking configured engines. Names and default ports are suggestions. Add an entry before changing the port in its row menu. A generic OpenAI-compatible server can answer `/v1/models` without identifying the underlying product.
+Open **Engines**. Adding a server enables checks on its listed loopback port. The library switch checks additional registry entries for this visit only. Names and default ports are suggestions. Add an entry before changing the port in its row menu. A generic OpenAI-compatible server can answer `/v1/models` without identifying the underlying product.
 
 - **llama.cpp** supports live observation through [server metrics](https://github.com/ggml-org/llama.cpp/tree/master/tools/server). Enable `--metrics` on a trusted local server. The coordinator reads `llamacpp:requests_processing`. It does not fetch slots, prompts or generated text.
 - **Strata** uses `/metrics/prometheus`. Both its Strata markers and the active-request gauge must be present. llama.cpp and Strata often default to port 8080. Give simultaneous servers distinct ports.
@@ -62,7 +62,7 @@ This is a runtime smoke test. Follow upstream instructions for the full model en
 
 Use the [separate ComfyUI prompt plugin](https://github.com/dgruhin-hrizn/ComfyUI-oMLX-Pacing) for covered PyTorch MPS operations. A custom node that launches an external process, direct Metal compute or a different backend may bypass this hook. A standalone fallback can remain active after the app quits.
 
-For observed oMLX generation, use the oMLX options menu. This can also cover requests routed through oMLX to Splash if the activity API reports them. The observer reads the configured local key in memory. See [privacy and exit behavior](../Guide.txt).
+For observed oMLX generation, use the oMLX options menu. This can also cover requests routed through oMLX to Splash if the activity API reports them. The observer reads the configured local key in memory. Only enable this for a trusted local port. See [privacy and exit behavior](../PRIVACY.md).
 
 For native oMLX, [the optional launcher](../Adapters/run_omlx.py) wraps the EngineCore burst interface in a source environment. Use `python3 Adapters/run_omlx.py serve --help` to check CLI compatibility. The synthetic tests cover the burst API. Upstream changes can invalidate it.
 

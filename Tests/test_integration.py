@@ -2,6 +2,8 @@ import contextlib
 import http.client
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
+import socket
+import stat
 from pathlib import Path
 import subprocess
 import sys
@@ -24,6 +26,12 @@ class Fixture(BaseHTTPRequestHandler):
         pass
 
     def do_GET(self):
+        self.server.paths.append(self.path)
+        if self.server.redirect:
+            self.send_response(302)
+            self.send_header("Location", f"http://127.0.0.1:{self.server.server_port}/unexpected")
+            self.end_headers()
+            return
         if self.path == "/metrics":
             body = f'vllm:num_requests_running{{rank="0"}} {int(self.server.active)}\n'
             body += f'vllm:generation_tokens_total{{rank="0"}} {int(time.monotonic()*100)}\n'
@@ -55,6 +63,8 @@ class Integration(unittest.TestCase):
         self.stack = stack
         self.fixture = ThreadingHTTPServer(("127.0.0.1",0),Fixture)
         self.fixture.active = False
+        self.fixture.paths = []
+        self.fixture.redirect = False
         self.fixture.release = threading.Event()
         self.serve(self.fixture)
         self.port = self.fixture.server_port
@@ -85,6 +95,45 @@ class Integration(unittest.TestCase):
                 pass
             time.sleep(.04)
         self.fail(str(state))
+
+    def test_default_privacy(self):
+        registry = [dict(id="fixture", name="Fixture", kind="openai", port=self.port, hint="Local")]
+        (self.root/"adapters.json").write_text(json.dumps(registry))
+        with subprocess.Popen([BINARY, "--serve", "--lab", self.root]) as proc:
+            try:
+                s = self.wait(lambda s: s["timestamp"] > 0)
+                self.wait(lambda newer: newer["timestamp"] > s["timestamp"])
+                self.assertEqual(self.fixture.paths, [])
+                self.assertEqual(s["cooling"]["scale"], 100)
+                config = json.loads((self.root/"policy.json").read_text())
+                self.assertTrue(all(row["source"] == row["adapter"] == "client" for row in config["apps"]))
+                for name in ("state.json", "policy.json", "engine.lock"):
+                    self.assertEqual(stat.S_IMODE((self.root/name).stat().st_mode) & 0o077, 0)
+            finally:
+                proc.terminate()
+
+    def test_probe_rejects_redirect(self):
+        self.fixture.redirect = True
+        row = dict(id="fixture", name="Fixture", adapter="openai", port=self.port, weight=100, source="client")
+        (self.root/"policy.json").write_text(json.dumps(dict(mode="Auto", apps=[row])))
+        with subprocess.Popen([BINARY, "--serve", "--lab", self.root]) as proc:
+            try:
+                first = self.wait(lambda s: bool(self.fixture.paths))
+                self.wait(lambda s: s["timestamp"] > first["timestamp"])
+                self.assertEqual(self.fixture.paths, ["/v1/models"])
+            finally:
+                proc.terminate()
+
+    def test_relay_ambiguous_headers(self):
+        service = Relay("ollama", self.port, 0, self.root)
+        self.serve(service)
+        for header, code in [("Host: other", 403), ("Authorization: a\r\nAuthorization: b", 400),
+                             ("Content-Length: 2", 411), ("Sec-Fetch-Site: same-site", 403)]:
+            with socket.create_connection(service.server_address, timeout=3) as conn:
+                request = (f"POST /api/chat HTTP/1.1\r\nHost: 127.0.0.1:{service.server_port}\r\n"
+                           f"Content-Length: 2\r\n{header}\r\n\r\n{{}}")
+                conn.sendall(request.encode())
+                self.assertEqual(int(conn.makefile("rb").readline().split()[1]), code)
 
     def test_protected(self):
         self.start()

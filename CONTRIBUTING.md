@@ -2,9 +2,11 @@
 
 A useful change keeps interactive work responsive while the background job continues to make progress. Measure both. A faster reply that silently stalls another job is a regression worth reporting.
 
+Security or privacy concerns belong in a [private report](SECURITY.md). Use synthetic examples for all public submissions.
+
 ## Share a result or report a problem
 
-[Open an issue](https://github.com/dgruhin-hrizn/GPU-Coordinator/issues/new) with a short reproduction. A small public or synthetic workload is ideal. Include what you expected, what happened and whether you could reproduce it.
+[Open an issue](https://github.com/dgruhin-hrizn/GPU-Coordinator/issues/new/choose) with a short reproduction. A small public or synthetic workload is ideal. Include what you expected, what happened and whether you could reproduce it.
 
 | Include | Example of the detail that helps |
 | --- | --- |
@@ -42,6 +44,11 @@ For the full suite run `./test.sh`. The script builds the app and tests the sche
 | Local server detection | [Registry](Registry/engines.json) and [Discovery.swift](Sources/Discovery.swift) | [Fake server fixtures](Tests/test_integration.py) |
 | Menu bar controls | [Panel.swift](Sources/Panel.swift) and [CatalogPanel.swift](Sources/CatalogPanel.swift) | [Simulated previews](Sources/main.swift) |
 | Worker pacing | [Adapters](Adapters) and [the protocol](Docs/Protocol.md) | [Client tests](Tests/test_clients.py) |
+| Thermal profiles, pressure and recovery | [Controller](Sources/Thermals.swift) and [sensors](Sources/Sensors.swift) | [Simulated hardware](Tests/ThermalTests.swift) |
+| Optional fan helper | [Guard](Sources/FanControl.swift) and [watchdog](Helper/Session.swift) | [Handback and socket tests](Tests/ThermalTests.swift) |
+| Release contents | [Packaging](Tools/package.sh) | [Bundle inventory](Tools/check_bundle.py) |
+
+The standard build excludes the elevation path. Tests use fake fan devices and local sockets. Do not run a privileged helper or change real fan settings for a contribution. Describe the effects of changes on fresh installations, retained settings, permissions, network traffic and failure recovery. Disclose significant AI assistance and explain how you verified the result.
 
 ## Connect another engine
 

@@ -3,8 +3,11 @@ set -euo pipefail
 cd "$(dirname "$0")"
 export PYTHONDONTWRITEBYTECODE=1
 ./build.sh
-swiftc -swift-version 5 Sources/{Policy,Engine,Scheduling,Discovery}.swift Tests/PolicyTests.swift -o build/test-policy
+python3 Tools/check_bundle.py
+swiftc -swift-version 5 Sources/{Policy,Engine,Scheduling,Discovery,Thermals,Sensors,FanControl}.swift Tests/PolicyTests.swift -o build/test-policy
 build/test-policy
+swiftc -swift-version 5 Sources/{Policy,Engine,Scheduling,Discovery,Thermals,Sensors,FanControl}.swift Helper/Session.swift Tests/ThermalTests.swift -o build/test-thermals
+build/test-thermals
 swiftc -swift-version 5 Adapters/GPUClient.swift Tests/Client.swift -o build/test-swift
 build/test-swift
 xcrun clang++ -std=c++17 -IAdapters -Wall -Wextra -Werror Tests/Client.cpp -o build/test-cpp

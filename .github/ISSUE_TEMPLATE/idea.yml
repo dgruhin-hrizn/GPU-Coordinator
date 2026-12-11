@@ -1,0 +1,17 @@
+name: Feature request or benchmark
+description: Propose an integration or share a controlled comparison.
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What workload or problem did you encounter?
+      description: This is public. Use generic examples and omit identifying details, prompts, paths, keys and logs.
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: What would count as an improvement?
+      description: Consider first-token delay, long token gaps, background progress and idle recovery.
+    validations:
+      required: true
