@@ -229,6 +229,12 @@ enum MenuReadout: String, CaseIterable {
         return parts.joined(separator:"  ·  ")
     }
 
+    func reservedTitle(fans: Int) -> String {
+        let count = max(0,min(8,fans))
+        let sample = HardwareSample(temperatures:[100],fans:Array(repeating:10000,count:count),fanCount:count)
+        return title(load:100,hardware:sample)
+    }
+
     static func details(_ snapshot: Snapshot) -> String {
         var lines = ["GPU Coordinator"]
         if let load = snapshot.load { lines.append("GPU load \(load)%") }
@@ -245,6 +251,7 @@ enum MenuReadout: String, CaseIterable {
             }
             if h.fans.isEmpty { lines.append(h.fanCount == 0 ? "No fans reported" : "Fan speed unavailable") }
         }
+        lines.append("Click for priorities and Thermals. Use the gear to customize the menu bar.")
         return lines.joined(separator:"\n")
     }
 }

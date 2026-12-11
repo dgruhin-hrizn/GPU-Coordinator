@@ -23,6 +23,10 @@ By default the menu shows GPU utilization and measured speeds, for example **82%
 
 A missing speed is never shown as zero. A fanless Mac falls back to GPU load. The readout uses the existing local sample, needs no helper and never starts boost. The display choice is stored separately from workload priorities.
 
+The fan icon follows measured speed and makes one visible turn every four seconds at 1,000 RPM. At 2,000 RPM it turns twice as fast. Animation tops out at one turn per second to keep the blades readable. The icon stops at zero and switches to a chip if no RPM is available or you choose GPU only. Disable **Gear → Menu bar → Animate fan** or turn on macOS Reduce Motion for a static icon.
+
+Hover over the temperature columns, fan rows, profile choices and controls for instructions. The **Live RPM** column shows actual speed. **Target** shows requested RPM. The orange dot marks the current temperature on the selected curve. Both curves share the temperature source. The back arrow returns to priorities without ending boost.
+
 ## Understanding the readings
 
 [macOS thermal pressure](https://developer.apple.com/library/archive/documentation/Performance/Conceptual/power_efficiency_guidelines_osx/RespondToThermalStateChanges.html) is system-wide. GPU load is the device utilization the driver publishes. Neither attributes temperature or utilization to a specific job.
@@ -47,7 +51,7 @@ The lower of the two scales wins. Reductions start immediately. Recovery waits t
 
 **Manual fan control is experimental.** Hardware testing covers one Mac Studio. Start with the standard edition if you only need workload pacing. Check [the privileged code and its limitations](../SECURITY.md) before granting access.
 
-Choose the **Fan Boost** ZIP on the [release page](https://github.com/dgruhin-hrizn/GPU-Coordinator/releases/tag/v0.3.2) and [verify the download](Verification.md). Quit the standard app and replace it with the Fan Boost edition. Both have the same name and share settings. The standard app has no privileged helper. To compile the optional edition yourself, run
+Choose the **Fan Boost** ZIP on the [release page](https://github.com/dgruhin-hrizn/GPU-Coordinator/releases/tag/v0.3.3) and [verify the download](Verification.md). Quit the standard app and replace it with the Fan Boost edition. Both have the same name and share settings. The standard app has no privileged helper. To compile the optional edition yourself, run
 
 ```sh
 ./build.sh --with-fan-boost
@@ -56,7 +60,7 @@ open "build/boost/GPU Coordinator.app"
 
 1. Close other fan utilities and confirm the fans are in automatic mode. Leave boost off if there is any doubt.
 2. Under **Thermals → Fan boost**, choose Early (55–78°C), Balanced (65–85°C), Late (75–90°C) or Custom. The curve starts at 40% of the interval between each fan's reported minimum and maximum RPM. Custom can cap the peak. The optional load setting advances the start by 5°C after five seconds at or above 80% utilization. The temperature filter rises faster than it falls.
-3. **Start 30-minute boost** asks for confirmation and macOS administrator authorization. Sessions do not restart automatically. Changing a profile alone cannot authorize writes. **Off** in the scheduling panel does not stop an authorized boost.
+3. **Start boost** requests up to 30 minutes of fan control. It asks for confirmation and macOS administrator authorization. Sessions do not restart automatically. Changing a profile alone cannot authorize writes. **Off** in the scheduling panel does not stop an authorized boost.
 
 The [app](../Sources/BoostSession.swift) stages a temporary copy in a root-only directory, checks its SHA-256 against a digest embedded at build time and runs it with a clean environment. The [helper](../Helper/main.swift) connects to a private Unix socket. Both peers check user IDs. The app sends only a percentage, automatic or stop. The [guard](../Sources/FanControl.swift) checks the fan count, limits, existing mode, target and readback. It requests increases only. A falling curve can release the fans back to macOS. There is no firmware override, arbitrary key writer, persistent privileged service or password storage.
 

@@ -1,8 +1,10 @@
-GPU Coordinator for Apple Silicon   /   0.3.2
+GPU Coordinator for Apple Silicon   /   0.3.3
 
 START HERE
 
-The menu bar shows GPU load and measured fan speeds when available. Hover for fan targets, control modes and temperatures. Open the gear menu → Menu bar to choose a shorter display, just the fan speeds, GPU only, or a view with GPU average temperature. Reading speeds requires no administrator access.
+Hover over controls for instructions. Start with Auto and use Engines to add a trusted local server. Open Thermals to inspect temperatures, fan speeds and control modes. The back arrow returns to priorities.
+
+The menu bar shows GPU load and measured fan speeds when available. Hover for fan targets, control modes and temperatures. Open the gear menu → Menu bar to choose a shorter display, just the fan speeds, GPU only, or a view with GPU average temperature. Reading speeds requires no administrator access. The fan icon follows the fastest measured speed at a reduced visual rate. Choose Gear → Menu bar → Animate fan to pause it. Reduce Motion also stops animation.
 
 Click the menu bar item to see a one-minute graph of overall GPU utilization. It cannot tell you how much GPU time each app used.
 
@@ -28,7 +30,7 @@ THERMALS
 
 Monitor is the default. It displays macOS thermal pressure, fan speeds and GPU temperatures when available. GPU average is computed across valid readings. Auto reduces cooperating work under serious or critical pressure. Quiet, Sustained and Custom can also react to temperature. A scale of 80% changes a 50% worker target to 40%. Protected workers are exempt unless you include them. Off disables thermal pacing.
 
-The standard app has no fan writer. The optional Fan Boost edition includes a separate helper. In that edition, open Thermals and select Fan boost to set your curve. It stays off until you choose Start 30-minute boost. It requires administrator authorization for one session up to 30 minutes. Leave other fan controllers closed. Off in the scheduler does not end an authorized boost. Choose Stop boost and verify automatic mode before quitting. Forced helper termination or a firmware error can prevent handback. Stop heavy work and restart the Mac if you cannot verify automatic control. Only short Stop and heartbeat timeout tests have been verified on one M5 Ultra Mac Studio.
+The standard app has no fan writer. The optional Fan Boost edition includes a separate helper. In that edition, open Thermals and select Fan boost to set your curve. It stays off until you choose Start boost. It requires administrator authorization for one session up to 30 minutes. Leave other fan controllers closed. Off in the scheduler does not end an authorized boost. Choose Stop boost and verify automatic mode before quitting. Forced helper termination or a firmware error can prevent handback. Stop heavy work and restart the Mac if you cannot verify automatic control. Only short Stop and heartbeat timeout tests have been verified on one M5 Ultra Mac Studio.
 
 ADD A WORKLOAD
 

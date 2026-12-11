@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.3 · December 10, 2026
+
+- Added an original animated menu bar fan. It follows the fastest measured RPM, respects Reduce Motion and can be paused from the gear menu. The animation reuses the existing sensor sample.
+- Stabilized menu width and temperature, RPM, target and mode columns. Thermals now separates live readings from fan and pacing profiles, with clearer curve markers and an always-visible Stop button on either Thermals tab during boost.
+- Added hover instructions for priorities, scheduling modes, local engines, temperature sources, curves and boost controls.
+
 ## 0.3.2 · December 10, 2026
 
 - Show measured fan speeds in the menu bar in both editions. Choose a display under Gear → Menu bar. Thermals and the hover text include per-fan targets and mode when available.

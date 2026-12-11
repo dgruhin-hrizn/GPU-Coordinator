@@ -10,26 +10,34 @@ GPU Coordinator is a macOS menu bar app that helps local AI workloads share an A
 
 > **Before you install**
 >
-> At least one workload needs a pacing adapter. Version 0.3.2 comes in two editions, both Developer ID signed by **HORIZN INC** and notarized by Apple. Neither has analytics or a cloud backend. You can [review and build it locally](Docs/Verification.md#build-and-inspect-locally). Development used substantial AI assistance. There has been no independent security audit.
+> Monitoring works as soon as you open the app. To share GPU time, at least one workload needs a pacing adapter. Version 0.3.3 comes in two editions, both Developer ID signed by **HORIZN INC** and notarized by Apple. Neither has analytics or a cloud backend. You can [review and build it locally](Docs/Verification.md#build-and-inspect-locally). Development used substantial AI assistance. There has been no independent security audit.
 
 ## Choose one download
 
-| [Release 0.3.2](https://github.com/dgruhin-hrizn/GPU-Coordinator/releases/tag/v0.3.2) | What it includes |
+| [Release 0.3.3](https://github.com/dgruhin-hrizn/GPU-Coordinator/releases/tag/v0.3.3) | What it includes |
 | --- | --- |
-| [Standard for Apple Silicon](https://github.com/dgruhin-hrizn/GPU-Coordinator/releases/download/v0.3.2/GPU-Coordinator-0.3.2-macOS-arm64.zip) | Recommended. Workload priorities, adaptive pacing, temperatures and fan RPM. No privileged helper or administrator prompt. |
-| [Fan Boost for Apple Silicon](https://github.com/dgruhin-hrizn/GPU-Coordinator/releases/download/v0.3.2/GPU-Coordinator-0.3.2-Fan-Boost-macOS-arm64.zip) | All standard features plus experimental, opt-in fan curves. Requires administrator approval only when starting boost. Short handback tests passed on one M5 Ultra Mac Studio. [Read the safety limits first](Docs/Thermals.md#experimental-fan-boost). |
+| [Standard for Apple Silicon](https://github.com/dgruhin-hrizn/GPU-Coordinator/releases/download/v0.3.3/GPU-Coordinator-0.3.3-macOS-arm64.zip) | Recommended. Workload priorities, adaptive pacing, temperatures and fan RPM. No privileged helper or administrator prompt. |
+| [Fan Boost for Apple Silicon](https://github.com/dgruhin-hrizn/GPU-Coordinator/releases/download/v0.3.3/GPU-Coordinator-0.3.3-Fan-Boost-macOS-arm64.zip) | All standard features plus experimental, opt-in fan curves. Requires administrator approval only when starting boost. Short handback tests passed on one M5 Ultra Mac Studio. [Read the safety limits first](Docs/Thermals.md#experimental-fan-boost). |
 
-Quit any running copy before replacing it. Both editions use the same app name and settings. Opening either app leaves fan control with macOS. [Check the publisher and download integrity](Docs/Verification.md).
+[Verify the ZIP and publisher](Docs/Verification.md), extract the app and drag **GPU Coordinator.app** to **Applications**. Open it from there and look for a fan or chip in the menu bar. Both editions keep the same settings and launch with boost off.
+
+**Upgrading or switching editions?** Stop any active boost first and confirm all fans say **Automatic** in Thermals. Choose **Gear → Quit GPU Coordinator**, replace the application in Applications, then open the new copy.
+
+## The menu bar
+
+<p><img src="Docs/menu-bar.gif" width="253" alt="Animated menu bar preview with 82 percent GPU load and two fans at 1480 and 1490 RPM"></p>
+
+The percentage is total GPU load. The two numbers are measured fan speeds in RPM. The icon follows the faster fan, scaled down so you can see the blades turn. The preview uses simulated readings.
+
+- **Hover** over the icon for temperatures, pressure, fan targets and control modes. Click to open the panel. Hover over any mode, profile or priority slider to learn what it does before changing it.
+- **Gear → Menu bar** lets you show GPU and fan speeds, add average temperature, show the fastest fan, or choose just GPU load or fan speeds. The menu reserves space for changing digits to keep the panel steady.
+- **Animate fan** toggles motion independently of monitoring. macOS Reduce Motion also stops it. A fanless Mac shows a chip and GPU load. Monitoring needs no administrator access.
 
 ## Why we built it
 
 We wanted to ask a local language model a question while a long render was running on the same Mac Studio. Both workloads fit comfortably in unified memory. Each ran well on its own. Once the render started, the model could slow to a few tokens a second. Stopping the render every time we needed a reply defeated the point of running both locally.
 
 Our first prototype let the renderer pause between batches of GPU work while the model was generating. Putting that pause in the worker meant we could leave saved workflows alone. We then split the responsibility so other apps could join in. Each worker knows **where it can safely pause**. GPU Coordinator watches demand and tells each worker **how much to yield**.
-
-<p><img src="Docs/priorities.png" width="383" alt="Priorities and token targets using simulated data"> <img src="Docs/engines.png" width="383" alt="Engine library using simulated online status"></p>
-
-*Screenshots use simulated activity and settings.*
 
 ## How it works
 
@@ -53,27 +61,49 @@ The two percentages on the sliders are **priorities**. A worker's live target de
 
 ## Quick start
 
-[Verify a release](Docs/Verification.md) or review the source and build with the Xcode command line tools. From the repository root, run
+<p><img src="Docs/priorities.png" width="383" alt="Priorities and token targets using simulated data"> <img src="Docs/engines.png" width="383" alt="Engine library using simulated online status"></p>
+
+*Screenshots use simulated activity and settings.*
+
+1. **Choose workloads.** Open **Engines** for a local server, or **Add app** for an application, script or SDK client. A new configuration includes example ComfyUI and oMLX rows. Remove unused rows with their **•••** menus. The coordinator never installs an engine or plugin for you.
+2. **Check the connection.** For a server, confirm that you trust the service on the listed loopback port before choosing **Add**. Use **Added → Change port** if needed. The optional library scan stops when you leave the library. Online only means a server responded.
+3. **Connect a background worker.** Follow the [adapter instructions](Docs/Adapters.md) for your engine. For a custom worker, use **••• → Copy app ID** and supply that ID to the [SDK](Docs/Protocol.md). The green dot during work means a pacing client is connected. Orange indicates demand that can ask other workers to yield.
+4. **Start with Auto.** With two workloads, click **Equalize** for 50/50. Drag a slider or use its stepper to change priority. Other shares adjust to keep the total at 100%. For an interactive model, choose **••• → Keep at full speed** to reserve its share while allowing it to run without pauses.
+5. **Try it under load.** Start only the background job. Its target should reach 100% in Auto with thermal pacing on Monitor. Start a chat request and watch that target drop. When the request ends it should recover. If nothing changes, check the signal for the chat workload and the pacing adapter on the background job.
+
+| Mode | When to use it |
+| --- | --- |
+| Auto | Share capacity across active workloads and return idle shares to busy workers. |
+| Adaptive | Use **••• → Set token goal** on a worker with live rate data. The app adjusts shares as measurements arrive. Enter zero to clear a goal. |
+| Fixed | Keep configured shares even when another workload is idle. |
+| Off | Release workload limits and keep monitoring. A fan session has its own Stop button. |
+
+For an oMLX server, **••• → Observe oMLX activity** can detect generation without changing the requesting client. This opt-in reads the port and key from the local oMLX settings and sends the key to the loopback activity endpoint. Only enable it for a trusted service. See [privacy and removal](PRIVACY.md).
+
+## Thermals
+
+<p><img src="Docs/thermals.png" width="383" alt="Custom workload curve with fixed columns for fan readings"> <img src="Docs/fan-boost.png" width="383" alt="Fan Boost profile, temperature thresholds, and the Start boost button"></p>
+
+*Simulated readings. Workload pacing is available in both editions. The Fan boost tab requires the optional edition.*
+
+Click **Thermals** below the GPU graph. Each row separates **Live RPM** from the **Target** the controller is requesting. **Automatic** means macOS controls the fan. The orange dot shows where the current temperature falls on the curve. The back arrow returns to priorities and changes are saved as you make them.
+
+**To manage heat through workload pacing**, leave **Monitor** selected for readings only, or choose **Auto** to respond to serious or critical pressure from macOS. This works on fanless Macs. **Quiet**, **Sustained** and **Custom** also use GPU temperature when available. Choose **GPU average** for a steadier signal or **Hottest GPU** to react to the warmest channel. Both curves use that choice.
+
+**To try experimental fan control**, read the [compatibility and recovery guidance](Docs/Thermals.md#experimental-fan-boost) first. Close other fan utilities. Confirm every fan shows **Automatic**, select **Fan boost**, choose a profile, then click **Start boost…** and approve the temporary administrator request. Sessions last up to 30 minutes. The curve requests increases only. An armed session can leave the fans under macOS control until additional cooling is needed.
+
+Choose **Stop boost** on either Thermals tab and check for **Automatic** on every fan. If handback cannot be confirmed, [follow the recovery steps](Docs/Thermals.md#stop-and-recover). Two short tests on one M5 Ultra Mac Studio confirmed automatic handback after Stop and a lost heartbeat. [See the measurements and limits](Docs/Thermals.md#hardware-test).
+
+### Build from source
+
+With Xcode command line tools installed, run these commands from the repository root to build the standard app locally.
 
 ```sh
 ./build.sh
 open "build/GPU Coordinator.app"
 ```
 
-1. Open the chip in the menu bar. Use **Engines** to add local servers, or **Add app** for an SDK client, script or macOS application. Remove unused entries through their options menu. Existing settings are kept.
-2. Connect the background worker using a supported adapter. A green dot during work confirms the coordinator sees its lease. An orange dot indicates observed demand.
-3. Choose **Auto** and start at 50/50. For latency-sensitive inference, select **Keep at full speed** on its row. This reserves its priority but keeps its own submission gate open. Only the other workers yield. Use **Allow pacing** to reverse it.
-4. For a worker with live token counts, enter a goal and choose **Adaptive**. If no rates arrive, Auto behavior applies. **Fixed** keeps idle shares unused. **Off** releases pacing. See [the user guide](Guide.txt) for tradeoffs and setup.
-
-No kernel extension or remote account is required. Only one coordinator can own a settings directory. To run without the menu app, quit it and run `"build/GPU Coordinator.app/Contents/MacOS/GPUCoordinator" --serve`.
-
-## Thermals
-
-The menu bar shows GPU load and the **measured RPM of both fans** on a dual-fan Mac. Choose **Gear → Menu bar** for the fastest fan, fan speeds alone, GPU alone or a view with GPU average temperature. Hover to see each fan’s actual speed, target and automatic or manual mode when available. Monitoring requires no administrator access.
-
-Open **Thermals** to see macOS thermal pressure, fan RPM and the average and hottest available GPU temperatures. **Monitor** is the default. **Auto** reduces cooperating workloads when the system reports serious or critical thermal pressure, including on fanless Macs. **Quiet**, **Sustained** and **Custom** can also react to temperature. Hardware readings vary by model. GPU average is calculated across valid channels.
-
-The standard release leaves the fans with macOS. The [Fan Boost edition](Docs/Thermals.md#experimental-fan-boost) adds an administrator-authorized session with a 30-minute limit and automatic handback attempts. Two short hardware tests on one M5 Ultra Mac Studio confirmed both fans returned to automatic mode after Stop and a missed heartbeat. Read the [test results, compatibility and recovery guidance](Docs/Thermals.md#hardware-test) before considering it.
+See [build and verification instructions](Docs/Verification.md#build-and-inspect-locally) for the optional edition. Only one coordinator can own a settings directory. For headless operation, quit the menu app and run `"build/GPU Coordinator.app/Contents/MacOS/GPUCoordinator" --serve`. The [user guide](Guide.txt) covers workload settings and the local relay.
 
 ## Integrations
 

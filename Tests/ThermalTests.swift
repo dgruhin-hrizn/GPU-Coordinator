@@ -56,6 +56,13 @@ final class SimulatedFans: FanDevice {
         precondition(MenuReadout.fans.title(load:nil,hardware:partial) == "— RPM")
         let single = HardwareSample(fans:[1320],fanCount:1)
         precondition(MenuReadout.fans.title(load:40,hardware:single) == "1320 RPM")
+        for display in MenuReadout.allCases {
+            let room = display.reservedTitle(fans:2)
+            for speed in [0,999,1000,2499,3625,9999,10000] {
+                let reading = HardwareSample(temperatures:[100],fans:[speed,speed],fanCount:2)
+                precondition(display.title(load:100,hardware:reading).count <= room.count)
+            }
+        }
         var info = Snapshot()
         info.cooling = CoolingStatus(hardware:pair)
         let tip = MenuReadout.details(info)

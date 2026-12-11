@@ -9,9 +9,11 @@ struct CatalogPanel: View {
                 Text("Engine library").font(.system(size:19,weight:.semibold))
                 Spacer()
                 Button("Done") { model.showCatalog(false) }.keyboardShortcut(.defaultAction)
+                    .help("Return to priorities. Added engines keep their configured checks. The extra library scan stops.")
             }
             Toggle("Check other local servers while this library is open",isOn:$model.scanLibrary)
                 .font(.system(size:12))
+                .help("Temporarily check registry ports on this Mac. Nothing is added automatically.")
             Text("Adding a server enables checks at its listed port on 127.0.0.1. An online server can be idle.")
                 .font(.system(size:12)).foregroundColor(muted).fixedSize(horizontal:false,vertical:true)
             ScrollView {
@@ -26,8 +28,9 @@ struct CatalogPanel: View {
                                     Text(entry.name).font(.system(size:14,weight:.medium))
                                     if let port = app?.port ?? entry.port {
                                         Text(":" + String(port)).font(.system(size:11,design:.monospaced)).foregroundColor(muted)
+                                            .help("Match this port to the local server. Choose Added → Change port to correct it.")
                                     }
-                                    if found { Text("Online").font(.caption).foregroundColor(mint) }
+                                    if found { Text("Online").font(.caption).foregroundColor(mint).help("A local server responded. It may be idle.") }
                                 }
                                 Text(entry.hint).font(.system(size:11)).foregroundColor(muted)
                                     .fixedSize(horizontal:false,vertical:true)
@@ -38,9 +41,12 @@ struct CatalogPanel: View {
                                     if app.port != nil { Button("Change port…") { model.editNumber(app,port:true) } }
                                     Button("Remove") { model.update { $0.remove(entry.id) } }.disabled(model.policy.apps.count == 1)
                                 } label: { Text("Added") }.fixedSize()
+                                    .help("Change the local port when available, or remove this entry. At least one workload must remain.")
                             } else {
                                 Button("Add") { model.update { $0.add(entry.workload) } }
                                     .disabled(model.policy.apps.count >= 12)
+                                    .help(entry.port == nil ? "Add this engine, then connect an adapter using its workload ID." :
+                                        "Add this engine and check its listed local port. Only add a service you trust.")
                             }
                         }.padding(.vertical,11).padding(.trailing,6)
                         Divider()

@@ -23,7 +23,9 @@ func runLoop(_ action:@escaping ()->Void) {
 
 final class AppDelegate:NSObject, NSApplicationDelegate, NSPopoverDelegate {
     var item:NSStatusItem!
-    private var statusIcon = "cpu"
+    private var menuFan: MenuFan?
+    private var lastColumns = ""
+    private var knownFans = 0
     let popover = NSPopover()
     var controller:Controller!
     var host:NSHostingController<Panel>!
@@ -42,7 +44,7 @@ final class AppDelegate:NSObject, NSApplicationDelegate, NSPopoverDelegate {
         if let button = item.button {
             button.target = self
             button.action = #selector(toggle)
-            button.image = NSImage(systemSymbolName:"cpu",accessibilityDescription:"GPU Coordinator")
+            if !preview { menuFan = MenuFan(button) }
             button.imagePosition = .imageLeading
             button.font = .monospacedDigitSystemFont(ofSize:12,weight:.medium)
             button.toolTip = "GPU Coordinator"
@@ -61,9 +63,15 @@ final class AppDelegate:NSObject, NSApplicationDelegate, NSPopoverDelegate {
             controller.snap.detected = ["llama","ollama"]
             controller.snap.status["llama"] = "Idle · observed"
             var hw = HardwareSample(temperatures:[68,72,76,78],fans:[1480,1490],fanCount:2)
+            if args.contains("--wide") {
+                hw = HardwareSample(temperatures:[100.4,101.2,103,107.5],fans:[9999,10000],fanCount:2)
+            } else if args.contains("--narrow") {
+                hw = HardwareSample(temperatures:[52,61],fans:[998,999],fanCount:2)
+            }
             hw.canBoost = true
             hw.fanModes = [0,0]
-            hw.fanTargets = [1500,1500]
+            hw.fanTargets = args.contains("--wide") ? [10000,10000] : [1500,1500]
+            if args.contains("--fanless") { hw = HardwareSample(fanCount:0) }
             controller.snap.cooling = CoolingStatus(pressure:.nominal,hardware:hw)
             if args.contains("--thermal") || args.contains("--fans") {
                 controller.thermalOpen = true
@@ -72,6 +80,10 @@ final class AppDelegate:NSObject, NSApplicationDelegate, NSPopoverDelegate {
                 controller.policy.boost = BoostSettings(preset:.custom)
                 controller.snap.cooling?.scale = 88
                 controller.snap.cooling?.reason = "GPU average"
+            }
+            if args.contains("--preset") {
+                controller.policy.thermal = ThermalPolicy(profile:.monitor)
+                controller.policy.boost = BoostSettings(preset:.balanced)
             }
             if args.contains("--add") { controller.adding = true }
             if args.contains("--catalog") { controller.catalog = true; controller.scanLibrary = true }
@@ -85,10 +97,14 @@ final class AppDelegate:NSObject, NSApplicationDelegate, NSPopoverDelegate {
             let display = self.controller.readout
             let label = display.title(load:snap.load,hardware:hw)
             let tip = MenuReadout.details(snap)
-            let icon = display == .fans && hw.fanCount != 0 ? "fanblades" : "cpu"
-            if self.statusIcon != icon {
-                self.statusIcon = icon
-                button.image = NSImage(systemSymbolName:icon,accessibilityDescription:"GPU Coordinator")
+            self.menuFan?.update(rpm:display == .gpu ? nil : hw.fans.max(), enabled:self.controller.animateFan)
+            if let count = hw.fanCount { self.knownFans = count }
+            // Anchor the popover to a stable width even at 9/10/100% and 999/1000 RPM.
+            let columns = display.reservedTitle(fans:self.knownFans)
+            if columns != self.lastColumns, let font = button.font {
+                let width = (columns as NSString).size(withAttributes:[.font:font]).width
+                self.item.length = ceil(width) + 36
+                self.lastColumns = columns
             }
             let title = label.isEmpty ? "" : " " + label
             if button.title != title { button.title = title }

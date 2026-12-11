@@ -1,6 +1,6 @@
 # Privacy and permissions
 
-GPU Coordinator 0.3.2 · December 10, 2026
+GPU Coordinator 0.3.3 · December 10, 2026
 
 **No account, analytics, ads, crash uploader, cloud backend or automatic updater.** The coordinator has no service that receives your data. A fresh installation uses local files and hardware readings. It makes no HTTP probes until you choose an integration or explicitly check the engine library. An upgrade keeps previously configured observers. The app runs as a normal, unsandboxed macOS process.
 
@@ -22,7 +22,7 @@ GPU Coordinator 0.3.2 · December 10, 2026
 
 ## What remains on disk
 
-macOS preferences store the menu bar display choice under the key `menuReadout`. No sensor history is stored there.
+macOS preferences store the menu bar display and animation choices under `menuReadout` and `animateMenuFan`. No sensor history is stored there.
 
 The coordinator creates `~/Library/Application Support/GPU Coordinator` with owner-only access. `policy.json` holds your settings, workload labels, IDs, ports and optional bundle identifiers, thermal preferences and curves. `state.json` is replaced with the latest status, targets, GPU readings and rates. Lock files, the most recent rate or pulse for an ID, and an optional user-supplied `adapters.json` can remain after quit. Expiration stops scheduling effects, not storage. There is no history database. The coordinator does not save API keys, server-returned model lists, prompts or generated output. Names you type may themselves identify private work.
 
@@ -32,7 +32,7 @@ Neither edition requires Accessibility, Screen Recording or Full Disk Access. Th
 
 1. If using the experimental build, stop boost and verify automatic fan mode first. Stop any relays, restore original client URLs and remove optional hooks or wrappers you installed separately. A separate plugin may have its own fallback policy.
 2. Quit from the gear menu. Remove any login item you added and move the application to the Trash.
-3. To remove the display preference after quitting, run `defaults delete local.gpucoordinator.app menuReadout` in Terminal if you changed it.
+3. To remove the display preference after quitting, run `defaults delete local.gpucoordinator.app menuReadout` in Terminal if you changed it. Use `defaults delete local.gpucoordinator.app animateMenuFan` for the animation preference.
 4. In Finder, use **Go → Go to Folder** and enter `~/Library/Application Support/GPU Coordinator`. After all clients have stopped, trash that folder to erase settings and signals. Empty the Trash if appropriate. Independently managed backups, operating system records, pasteboards and third-party engine data have their own retention.
 
 macOS can contact Apple to validate a downloaded app’s signature and notarization. The project uses GitHub for source, releases and support. Visiting GitHub or posting information there is subject to [GitHub's privacy statement](https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement). Public issues are public. Share only invented examples and redacted numbers. [Report security or privacy problems privately](https://github.com/dgruhin-hrizn/GPU-Coordinator/security/advisories/new).
