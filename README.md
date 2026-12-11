@@ -1,10 +1,36 @@
 # GPU Coordinator
 
-A macOS menu bar app for sharing Apple Silicon GPU time between local workloads. Keep an interactive request responsive while a background job continues, then let that job run at full speed again.
+GPU Coordinator is a macOS menu bar app that helps local AI workloads share an Apple Silicon GPU. A background job can give an interactive request room to run, then return to full speed when the request ends.
+
+[Download for Apple Silicon](https://github.com/dgruhin-hrizn/GPU-Coordinator/releases) · [Connect an engine](Docs/Adapters.md) · [Contribute](CONTRIBUTING.md)
+
+## Why we built it
+
+We wanted to ask a local language model a question while a long render was running on the same Mac Studio. Both workloads fit comfortably in unified memory. Each ran well on its own. Once the render started, the model could slow to a few tokens a second. Stopping the render every time we needed a reply defeated the point of running both locally.
+
+Our first prototype let the renderer pause between batches of GPU work while the model was generating. Putting that pause in the worker meant we could leave saved workflows alone. We then split the responsibility so other apps could join in. Each worker knows **where it can safely pause**. GPU Coordinator watches demand and tells each worker **how much to yield**.
 
 <p><img src="Docs/priorities.png" width="383" alt="Priorities and token targets using simulated data"> <img src="Docs/engines.png" width="383" alt="Engine library using simulated online status"></p>
 
-The sliders always total **100%**. A participating worker yields between completed batches. Metal still schedules the hardware. The percentages describe relative priorities and requested duty cycles. Actual throughput depends on queue depth, synchronization, memory bandwidth and the work in each batch. An app without a cooperating adapter can request priority but cannot be slowed by this utility.
+## How it works
+
+1. **Detect demand.** A worker can announce when it starts and stops. The coordinator can also observe a local server's active requests. An idle model can stay in memory without reserving a share.
+2. **Divide the available time.** Your configured priorities always total 100%. In Auto, the coordinator divides those shares among active workloads and publishes a target for each. Adaptive can adjust the split using fresh token rates.
+3. **Yield between batches.** A cooperating worker finishes a short batch, checks its target and waits before submitting more. At 50%, a batch that took 8 ms would normally be followed by about 8 ms of rest. The worker checks again as demand changes.
+
+### What 50/50 means during a render
+
+Suppose a renderer and a chat model have equal priority in Auto. The renderer has a pacing adapter. The model has **Keep at full speed** enabled.
+
+| What’s happening | Renderer target | Chat behavior |
+| --- | ---: | --- |
+| The model is loaded and idle | 100% | No share reserved |
+| A request is active | 50% | Reserves half the priority and can run without pauses |
+| The request ends | 100% | Releases its reservation |
+
+The two percentages on the sliders are **priorities**. A worker's live target describes how often it should submit work. Protecting chat lets it use the gaps the renderer creates, even if the model cannot pace itself. Making both workers pause can leave the GPU idle and slow both jobs.
+
+**At least one worker must cooperate.** Metal still schedules GPU cores. The coordinator cannot interrupt a long command that is already running or force an unmodified app to pause. A target of 50% does not guarantee half the cores or half the throughput. [See the measured tradeoff](#what-the-controls-change) or [read the local protocol](Docs/Protocol.md).
 
 ## Quick start
 
@@ -37,7 +63,7 @@ No kernel extension, administrator access, remote account or cloud service is re
 | Jan, whisper.cpp, Draw Things | Compatible relay endpoints, CLI wrapper or app focus | Observation only |
 | Other programs | App focus, launch, request lease or SDK | Yes, when the worker calls an SDK |
 
-[Setup and supported versions](Docs/Adapters.md) · [SDK and file protocol](Docs/Protocol.md) · [Registry contributions](CONTRIBUTING.md)
+[Setup and supported versions](Docs/Adapters.md) · [SDK and file protocol](Docs/Protocol.md) · [Contributing an adapter](CONTRIBUTING.md#connect-another-engine)
 
 ## What the controls change
 
@@ -58,6 +84,12 @@ Reproduce the comparison after [building the patched llama-server](Docs/Adapters
 ```sh
 python3 Tools/benchmark.py /path/to/llama-server /path/to/test.gguf
 ```
+
+## Help improve GPU Coordinator
+
+You can help even if you don’t write Swift. [Report a workload pair](https://github.com/dgruhin-hrizn/GPU-Coordinator/issues/new) with the interactive speed and background progress you saw with pacing off and on. Please use generic workload descriptions and omit prompts, files, credentials and private machine details.
+
+If you maintain an engine, start by signaling when a request is active. If you also control its GPU submission loop, the [Python, Swift, C++ and Rust examples](Docs/Protocol.md#client-examples) show where to yield. The [contributor guide](CONTRIBUTING.md) includes a model-free test, a map of the code and specific experiments that would help improve the scheduler.
 
 ## Tests and privacy
 
