@@ -2,7 +2,11 @@
 
 **Run more. Keep your cool.**
 
-Hot Load is a macOS menu bar app that helps local AI workloads share CPU and GPU time on Apple Silicon. A background job can give an interactive request room to run, then return to full speed when the request ends.
+Hot Load is a menu bar app for sharing CPU and GPU time on Apple Silicon. Give an interactive AI request more room while a render or batch job runs in the background. Hot Load returns unused capacity when the request ends.
+
+- **Set priorities and limits.** Give CPU and GPU workloads separate priorities and optional maximums.
+- **Include desktop apps.** Watch apps opened from the Dock or Finder and see which adapters are managing them.
+- **Monitor thermals.** See temperatures and fan speeds in both editions. Fan Boost adds fixed RPM holds and temperature curves.
 
 **Free · MIT · Apple Silicon · macOS 14+**
 
@@ -27,11 +31,15 @@ Hot Load was previously called GPU Coordinator. Existing settings and adapter co
 
 **Upgrading or switching editions?** Stop any active boost first and confirm all fans say **Automatic** in Thermals. Quit from the gear menu, replace the application in Applications, then open the new copy.
 
+<p><img src="Docs/priorities.png" width="383" alt="Hot Load showing GPU priorities and live targets for three demo workloads"></p>
+
+*Screenshots use demo workloads and simulated readings.*
+
 ## The menu bar
 
 <p><img src="Docs/menu-bar.gif" width="253" alt="Animated menu bar preview with 82 percent GPU load and two fans at 1480 and 1490 RPM"></p>
 
-The percentage is total GPU load. The two numbers are measured fan speeds in RPM. The icon follows the faster fan, scaled down so you can see the blades turn. The preview uses simulated readings.
+The percentage is total GPU load. The two numbers are measured fan speeds in RPM. The icon follows the faster fan, scaled down so you can see the blades turn. The animation uses Hot Load’s fan icon and simulated readings.
 
 - **Hover** over the icon for temperatures, pressure, fan targets and control modes. Click to open the panel. Hover over any mode, profile or priority slider to learn what it does before changing it.
 - **Gear → Menu bar** lets you show GPU and fan speeds, add average temperature, show the fastest fan, or choose just GPU load or fan speeds. The menu reserves space for changing digits to keep the panel steady.
@@ -67,7 +75,7 @@ The two percentages on the sliders are **priorities**. A worker's live target de
 
 **At least one worker must cooperate.** Metal still schedules GPU cores. The coordinator cannot interrupt a long command that is already running or force an unmodified app to pause. A target of 50% does not guarantee half the cores or half the throughput. [See the measured tradeoff](#what-the-controls-change) or [read the local protocol](Docs/Protocol.md).
 
-## Independent CPU and GPU priorities in 0.4.0
+## CPU and GPU priorities
 
 <p><img src="Docs/cpu.png" width="365" alt="Simulated CPU view with a 60% priority and a separate 55% maximum"></p>
 
@@ -90,13 +98,13 @@ CPU percentages describe a worker’s running time. A 50% target can use half of
 
 ### Include desktop apps
 
+<p><img src="Docs/included-apps.png" width="365" alt="Include Apps showing a managed demo app, an open app in watch-only mode, and a closed app"></p>
+
 Choose **Include Apps → Choose Apps…**, then open an app from the Dock or Finder. The list matches it by bundle identifier and shows whether its CPU or GPU adapter is busy. An open app waiting for an adapter takes no share. Set priorities and maximums on the main CPU and GPU tabs. Developers can use the [Swift SDK's bundle-based integration](Docs/Protocol.md#included-mac-apps) so each app finds its policy automatically.
 
 ## Quick start
 
-<p><img src="Docs/priorities.png" width="383" alt="Priorities and token targets using simulated data"> <img src="Docs/engines.png" width="383" alt="Engine library using simulated online status"></p>
-
-*Screenshots use simulated activity and settings.*
+<p><img src="Docs/engines.png" width="383" alt="Hot Load’s engine library with example server connection states and Add controls"></p>
 
 1. **Choose workloads.** Open **Engines** for a local server, or **Add app** for an application, script or SDK client. A new configuration includes example ComfyUI and oMLX rows. Remove unused rows with their **•••** menus. The coordinator never installs an engine or plugin for you.
 2. **Check the connection.** For a server, confirm that you trust the service on the listed loopback port before choosing **Add**. Use **Added → Change port** if needed. The optional library scan stops when you leave the library. Online only means a server responded.
