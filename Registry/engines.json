@@ -1,0 +1,13 @@
+[
+  {"id":"llama","name":"llama.cpp","kind":"llama","port":8080,"hint":"Enable --metrics or connect the C++ adapter."},
+  {"id":"strata","name":"Strata","kind":"strata","port":8080,"hint":"Prometheus activity or the Metal adapter."},
+  {"id":"ollama","name":"Ollama","kind":"ollama","port":11434,"hint":"Use the relay for live requests."},
+  {"id":"lm-studio","name":"LM Studio","kind":"studio","port":1234,"hint":"Use the relay or run the lms watcher."},
+  {"id":"vllm","name":"vLLM / Metal","kind":"vllm","port":8000,"hint":"Read running requests and token counters."},
+  {"id":"mlx-lm","name":"MLX-LM","kind":"client","port":8080,"hint":"Wrap stream_generate or use the relay."},
+  {"id":"jan","name":"Jan","kind":"openai","port":1337,"hint":"Compatible API only. Use the relay for activity."},
+  {"id":"whisper","name":"whisper.cpp","kind":"client","port":8080,"hint":"Wrap the CLI or relay transcription requests."},
+  {"id":"draw-things","name":"Draw Things","kind":"client","port":7860,"hint":"Relay requests or watch the app by focus."},
+  {"id":"comfyui","name":"ComfyUI","kind":"client","hint":"Prompt pacing with the optional MPS plugin."},
+  {"id":"omlx","name":"oMLX + Splash","kind":"client","hint":"Opt in to API activity or connect native adapters."}
+]

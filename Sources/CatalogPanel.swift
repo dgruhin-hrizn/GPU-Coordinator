@@ -1,0 +1,96 @@
+import SwiftUI
+import AppKit
+
+struct CatalogPanel: View {
+    @ObservedObject var model: Controller
+    var body: some View {
+        VStack(alignment:.leading,spacing:12) {
+            HStack {
+                Text("Engine library").font(.system(size:19,weight:.semibold))
+                Spacer()
+                Button("Done") { model.showCatalog(false) }.keyboardShortcut(.defaultAction)
+            }
+            Text("While open, the library checks supported APIs on this Mac. Add an engine to give it a priority. A server can be online and idle.")
+                .font(.system(size:12)).foregroundColor(muted).fixedSize(horizontal:false,vertical:true)
+            ScrollView {
+                VStack(spacing:0) {
+                    ForEach(model.engine.discovery.entries) { entry in
+                        let app = model.policy.apps.first { $0.id == entry.id }
+                        let found = model.snap.detected.contains(entry.id)
+                        HStack(spacing:10) {
+                            Circle().fill(found ? mint : Color.gray.opacity(0.5)).frame(width:7,height:7)
+                            VStack(alignment:.leading,spacing:4) {
+                                HStack {
+                                    Text(entry.name).font(.system(size:14,weight:.medium))
+                                    if let port = app?.port ?? entry.port {
+                                        Text(":" + String(port)).font(.system(size:11,design:.monospaced)).foregroundColor(muted)
+                                    }
+                                    if found { Text("Online").font(.caption).foregroundColor(mint) }
+                                }
+                                Text(entry.hint).font(.system(size:11)).foregroundColor(muted)
+                                    .fixedSize(horizontal:false,vertical:true)
+                            }
+                            Spacer()
+                            if let app {
+                                Menu {
+                                    if app.port != nil { Button("Change port…") { model.editNumber(app,port:true) } }
+                                    Button("Remove") { model.update { $0.remove(entry.id) } }.disabled(model.policy.apps.count == 1)
+                                } label: { Text("Added") }.fixedSize()
+                            } else {
+                                Button("Add") { model.update { $0.add(entry.workload) } }
+                                    .disabled(model.policy.apps.count >= 12)
+                            }
+                        }.padding(.vertical,11).padding(.trailing,6)
+                        Divider()
+                    }
+                }
+            }.frame(height:390)
+            Text("An observed request reserves priority. Only a connected adapter can slow its own submissions.")
+                .font(.caption).foregroundColor(muted).fixedSize(horizontal:false,vertical:true)
+        }
+    }
+}
+
+extension Controller {
+    func showCatalog(_ show: Bool) {
+        adding = false
+        catalog = show
+        engine.discovery.scanning = show
+    }
+    func toggleObservation(_ app: Workload) {
+        if app.source != .generation {
+            let alert = NSAlert()
+            alert.messageText = "Observe local oMLX generation?"
+            alert.informativeText = "The coordinator will read the server port and API key from ~/.omlx/settings.json and call the activity endpoint on 127.0.0.1. Enable this only if you trust the local service on that port."
+            alert.addButton(withTitle:"Enable")
+            alert.addButton(withTitle:"Cancel")
+            guard alert.runModal() == .alertFirstButtonReturn else { return }
+        }
+        update { p in
+            if let i = p.apps.firstIndex(where:{ $0.id == app.id }) {
+                p.apps[i].source = app.source == .generation ? .client : .generation
+            }
+        }
+    }
+    func editNumber(_ app:Workload, port:Bool) {
+        let dialog = NSAlert()
+        dialog.messageText = port ? "Local port for " + app.name : app.name + " throughput goal"
+        dialog.informativeText = port ? "Only the loopback address 127.0.0.1 is used." :
+            "Enter tokens per second. Adaptive mode adjusts priorities while fresh measurements arrive. Enter 0 to clear."
+        let field = NSTextField(frame:NSRect(x:0,y:0,width:230,height:24))
+        field.stringValue = String(port ? (app.port ?? 8080) : (app.goal ?? 100))
+        dialog.accessoryView = field
+        dialog.window.initialFirstResponder = field
+        dialog.addButton(withTitle:"Save")
+        dialog.addButton(withTitle:"Cancel")
+        guard dialog.runModal() == .alertFirstButtonReturn else { return }
+        guard let value = Int(field.stringValue), (port ? 1...65535 : 0...100000).contains(value) else {
+            message = port ? "Choose a port from 1 to 65535." : "Choose a goal from 0 to 100000."
+            return
+        }
+        update { p in
+            guard let i = p.apps.firstIndex(where:{ $0.id == app.id }) else { return }
+            if port { p.apps[i].port = value } else { p.apps[i].goal = value == 0 ? nil : value }
+        }
+    }
+}

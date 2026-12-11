@@ -1,0 +1,308 @@
+import SwiftUI
+import AppKit
+import UniformTypeIdentifiers
+
+let mint = Color(red:0.34,green:0.90,blue:0.78)
+let muted = Color(white:0.71)
+let palette: [Color] = [Color(red:0.42,green:0.66,blue:1), mint, .orange, .pink, .purple, .yellow, .cyan, .indigo, .green, .red, .brown, .gray]
+
+final class Controller: ObservableObject {
+    let store: Store
+    let engine: Engine
+    @Published var policy: Policy
+    @Published var snap = Snapshot()
+    @Published var history: [Int] = []
+    @Published var message = ""
+    @Published var adding = false
+    @Published var catalog = false
+    @Published var name = ""
+    @Published var source = Source.client
+    @Published var bundleID: String?
+    var base: [Workload]?
+    var policyChecked = Date.distantPast
+    var lastPoint = Date.distantPast
+    var onTick: ((Snapshot) -> Void)?
+    init(_ store: Store) throws {
+        self.store = store
+        engine = try Engine(store)
+        policy = try store.policy()
+    }
+    func update(_ change: (inout Policy)->Void) {
+        var next = policy
+        change(&next)
+        guard next.valid else { message = "Invalid allocation"; return }
+        do {
+            try store.write(next,"policy.json")
+            policy = next
+            message = ""
+            refresh()
+        } catch { message = error.localizedDescription }
+    }
+    func refresh() {
+        do {
+            if base == nil && Date().timeIntervalSince(policyChecked) > 0.25 {
+                policyChecked = Date()
+                if let saved = store.read("policy.json", Policy.self), saved.valid,
+                   saved != policy && saved.apps.map(\.id) == policy.apps.map(\.id) {
+                    policy = saved
+                }
+            }
+            let now = try engine.tick(policy)
+            if now != snap { snap = now; onTick?(now) }
+            if let load = now.load, Date().timeIntervalSince(lastPoint) >= 1 {
+                history = Array((history + [load]).suffix(60))
+                lastPoint = Date()
+            }
+        } catch { message = error.localizedDescription }
+    }
+    func add(_ name:String, _ source: Source, bundleID:String? = nil) -> Bool {
+        let label = String(name.trimmingCharacters(in:.whitespacesAndNewlines).prefix(40))
+        let slug = label.lowercased().replacingOccurrences(of:"[^a-z0-9]+",with:"-",options:.regularExpression)
+            .trimmingCharacters(in:CharacterSet(charactersIn:"-"))
+        let id = slug.first?.isLetter == true ? slug : "app-" + slug
+        guard !label.isEmpty, !policy.apps.contains(where: { $0.id == id || (bundleID != nil && $0.bundleID == bundleID) }) else {
+            message = "Choose a unique app name."; return false
+        }
+        update { $0.add(Workload(id:id, name:label, weight:1, source:source, bundleID:bundleID)) }
+        return policy.apps.contains { $0.id == id }
+    }
+}
+
+struct Sparkline: View {
+    let values:[Int]
+    var body: some View {
+        Canvas { context, size in
+            for y in [0.0, 0.5, 1.0] {
+                var line = Path()
+                line.move(to: .init(x:0,y:size.height*y))
+                line.addLine(to:.init(x:size.width,y:size.height*y))
+                context.stroke(line, with:.color(.white.opacity(0.12)),style:.init(lineWidth:0.6,dash:[3,3]))
+            }
+            guard !values.isEmpty else { return }
+            var line = Path()
+            let x0 = size.width * CGFloat(60-values.count)/59
+            var end = CGPoint.zero
+            for (i,value) in values.enumerated() {
+                end = CGPoint(x:x0 + size.width*CGFloat(i)/59,y:size.height*(1-Double(value)/100))
+                if i == 0 { line.move(to:end) } else { line.addLine(to:end) }
+            }
+            var fill = line
+            fill.addLine(to:.init(x:size.width,y:size.height))
+            fill.addLine(to:.init(x:x0,y:size.height)); fill.closeSubpath()
+            context.fill(fill,with:.linearGradient(Gradient(colors:[mint.opacity(0.28), mint.opacity(0.01)]), startPoint:.zero,endPoint:.init(x:0,y:size.height)))
+            context.stroke(line,with:.color(mint),lineWidth:1.8)
+            context.fill(Path(ellipseIn:CGRect(x:end.x-3,y:end.y-3,width:6,height:6)),with:.color(mint))
+        }
+    }
+}
+
+struct AppRow: View {
+    @ObservedObject var model: Controller
+    let app: Workload
+    let color: Color
+
+    var body: some View {
+        let participating = model.snap.clients.contains(app.id)
+        let active = model.snap.allocations[app.id] ?? model.snap.targets[app.id]
+        VStack(spacing:5) {
+            HStack(spacing:8) {
+                RoundedRectangle(cornerRadius:3).fill(color).frame(width:10,height:10)
+                Text(app.name).font(.system(size:14,weight:.semibold)).lineLimit(1)
+                Spacer()
+                if let target = active {
+                    Text((app.protect == true ? "Reserved " : participating ? "Target " : "Demand ") + "\(target)%")
+                        .font(.system(size:11,weight:.medium)).foregroundColor(participating ? mint : muted)
+                        .help(app.protect == true ? "Reserved share. This workload can run at full speed." : participating ? "Reported target for the cooperating client" : "Observed activity can make other apps yield. This app has no connected pacing client.")
+                }
+                Menu {
+                    Button("Copy app ID  ·  " + app.id) {
+                        NSPasteboard.general.clearContents()
+                        NSPasteboard.general.setString(app.id,forType:.string)
+                    }
+                    if app.bundleID != nil {
+                        Button(app.source == .frontmost ? "Request while open" : "Request while frontmost") {
+                            model.update { p in
+                                if let i = p.apps.firstIndex(where: { $0.id == app.id }) {
+                                    p.apps[i].source = app.source == .frontmost ? .running : .frontmost
+                                }
+                            }
+                        }
+                    }
+                    Divider()
+                    if app.id == "omlx" {
+                        Button(app.source == .generation ? "Stop observing oMLX" : "Observe oMLX activity…") {
+                            model.toggleObservation(app)
+                        }
+                    }
+                    Button("Favor this app · 75%") { model.update { $0.set(app.id,75) } }
+                    Button(app.protect == true ? "Allow pacing" : "Keep at full speed") {
+                        model.update { p in
+                            if let i = p.apps.firstIndex(where:{ $0.id == app.id }) {
+                                p.apps[i].protect = app.protect != true
+                            }
+                        }
+                    }
+                    Button("Set token goal…") { model.editNumber(app,port:false) }
+                    if app.port != nil {
+                        Button("Change local port…") { model.editNumber(app,port:true) }
+                        Button("Copy relay command") {
+                            let relay = Bundle.main.resourceURL!.appendingPathComponent("Adapters/relay.py").path
+                            let path = relay.replacingOccurrences(of:"'",with:"'\\''")
+                            let relayPort = 19770 + (model.policy.apps.firstIndex(where:{ $0.id == app.id }) ?? 0)
+                            let cmd = "python3 -B '\(path)' \(app.id) --upstream \(app.port!) --listen \(relayPort)"
+                            NSPasteboard.general.clearContents()
+                            NSPasteboard.general.setString(cmd,forType:.string)
+                        }
+                    }
+                    if model.policy.apps.count > 1 {
+                        Button("Remove app",role:.destructive) { model.update { $0.remove(app.id) } }
+                    }
+                } label: { Image(systemName:"ellipsis.circle").foregroundColor(muted) }
+                    .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().accessibilityLabel("Options for " + app.name)
+            }
+            HStack(spacing:12) {
+                Slider(value:Binding(get:{ Double(app.weight) },set:{ value in
+                    model.update { $0.set(app.id,Int(value.rounded()),baseline:model.base?.map(\.id) == model.policy.apps.map(\.id) ? model.base : nil) }
+                }),in:1...Double(101-model.policy.apps.count),onEditingChanged:{ editing in
+                    model.base = editing ? model.policy.apps : nil
+                }).tint(color).accessibilityLabel(app.name + " priority")
+                Text("\(app.weight)%").font(.system(size:16,weight:.semibold,design:.rounded)).monospacedDigit().frame(width:47,alignment:.trailing)
+                Stepper("Adjust",onIncrement:{model.update { $0.set(app.id,app.weight+1) }},
+                        onDecrement:{model.update { $0.set(app.id,app.weight-1) }}).labelsHidden().controlSize(.small)
+            }
+            HStack(spacing:6) {
+                Circle().fill(participating ? mint : active != nil ? Color.orange : Color.gray).frame(width:6,height:6)
+                Text(app.protect == true && active == nil ? "Idle · protected" : model.snap.status[app.id] ?? "Checking").font(.system(size:11)).foregroundColor(muted)
+                Spacer()
+                if app.goal != nil || model.snap.rates[app.id] != nil {
+                    let speed = model.snap.rates[app.id].map { String(format:"%.1f",$0) } ?? "—"
+                    let goal = app.goal.map { " / " + String($0) } ?? ""
+                    Text(speed + goal + " tok/s").font(.system(size:11,design:.rounded)).monospacedDigit()
+                        .foregroundColor(app.goal == nil || model.policy.mode == .adaptive ? mint : muted)
+                        .help("Current rate and goal. A dash means the source has no live measurement.")
+                } else if app.source == .client && app.id != "comfyui" {
+                    Text(app.id).font(.system(size:10,design:.monospaced)).foregroundColor(muted)
+                }
+            }
+        }.padding(.vertical,10)
+    }
+}
+
+struct Panel: View {
+    @ObservedObject var model: Controller
+    var about: String {
+        switch model.policy.mode {
+        case .adaptive: return "Adjust shares toward token goals when live rates are available."
+        case .auto: return "Idle shares go to active apps in proportion to priority."
+        case .fixed: return "Keep each target fixed, even when other apps are idle."
+        case .off: return "Pacing is off. All connected apps can run at full speed."
+        }
+    }
+    var body: some View {
+        VStack(spacing:0) {
+            HStack(spacing:9) {
+                Image(systemName:"cpu").font(.system(size:19,weight:.medium)).foregroundColor(mint)
+                Text("GPU Coordinator").font(.system(size:17,weight:.semibold))
+                Spacer()
+                Menu {
+                    Button("Equal priorities") { model.update { $0.balance() } }
+                    if model.policy.apps.contains(where:{ $0.id == "omlx" }) {
+                        Button("Favor inference · 75%") { model.update { $0.set("omlx",75) } }
+                    }
+                    if model.policy.apps.contains(where:{ $0.id == "comfyui" }) {
+                        Button("Favor rendering · 75%") { model.update { $0.set("comfyui",75) } }
+                    }
+                    Divider()
+                    Button("Show settings folder") { NSWorkspace.shared.open(model.store.root) }
+                    Button("Open integration guide") {
+                        if let path = Bundle.main.url(forResource:"Guide",withExtension:"txt") { NSWorkspace.shared.open(path) }
+                    }
+                    Divider()
+                    Button("Quit GPU Coordinator") { NSApp.terminate(nil) }.keyboardShortcut("q")
+                } label: { Image(systemName:"gearshape").font(.system(size:15)) }
+                    .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().accessibilityLabel("Settings and presets")
+            }.padding(.bottom,16)
+            if model.catalog {
+                CatalogPanel(model:model)
+            } else {
+            HStack(spacing:14) {
+                VStack(alignment:.leading,spacing:2) {
+                    Text("GPU LOAD").font(.system(size:10,weight:.bold)).tracking(1.1).foregroundColor(muted)
+                    Text(model.snap.load.map { "\($0)%" } ?? "—").font(.system(size:31,weight:.semibold,design:.rounded)).monospacedDigit()
+                }.frame(width:97,alignment:.leading)
+                Sparkline(values:model.history).frame(height:38).padding(.trailing,4).accessibilityLabel("Last minute of system GPU load")
+            }.padding(14).background(RoundedRectangle(cornerRadius:13).fill(.white.opacity(0.055)))
+            Picker("Mode", selection:Binding(get:{model.policy.mode},set:{ mode in model.update { $0.mode = mode } })) {
+                ForEach(Mode.allCases,id:\.self) { m in Text(m.rawValue).tag(m) }
+            }.pickerStyle(.segmented).labelsHidden().padding(.top,16)
+            Text(about).font(.system(size:12)).foregroundColor(muted).frame(maxWidth:.infinity,alignment:.leading).padding(.top,7)
+            HStack {
+                Text("PRIORITY").font(.system(size:10,weight:.bold)).tracking(1.1).foregroundColor(muted)
+                Spacer()
+                Text("\(model.policy.apps.map(\.weight).reduce(0,+))% total").font(.system(size:12,weight:.medium)).foregroundColor(mint)
+            }.padding(.top,20)
+            GeometryReader { geo in
+                HStack(spacing:0) {
+                    ForEach(Array(model.policy.apps.enumerated()),id:\.element.id) { i,app in
+                        palette[i].frame(width:geo.size.width * CGFloat(app.weight)/100)
+                    }
+                }.clipShape(Capsule())
+            }.frame(height:7).padding(.top,7).padding(.bottom,5)
+            ScrollView {
+                VStack(spacing:0) {
+                    ForEach(Array(model.policy.apps.enumerated()),id:\.element.id) { i,item in
+                        AppRow(model:model,app:item,color:palette[i])
+                        Divider()
+                    }
+                }.padding(.trailing,4)
+            }.frame(height:model.adding ? 175 : min(285,CGFloat(model.policy.apps.count)*91))
+            if model.adding {
+                VStack(spacing:8) {
+                    HStack {
+                        TextField("Workload name",text:$model.name).textFieldStyle(.roundedBorder)
+                        Button("Choose .app…") {
+                            let picker = NSOpenPanel()
+                            picker.allowedContentTypes = [.applicationBundle]
+                            picker.directoryURL = URL(fileURLWithPath:"/Applications")
+                            picker.allowsMultipleSelection = false
+                            if picker.runModal() == .OK, let url = picker.url, let id = Bundle(url:url)?.bundleIdentifier {
+                                model.name = url.deletingPathExtension().lastPathComponent
+                                model.bundleID = id; model.source = .frontmost
+                            }
+                        }
+                    }
+                    HStack {
+                        if model.bundleID != nil {
+                            Picker("When",selection:$model.source) {
+                                Text("Frontmost").tag(Source.frontmost)
+                                Text("While open").tag(Source.running)
+                            }.labelsHidden().frame(width:135)
+                        } else { Text("SDK or command line").font(.caption).foregroundColor(muted) }
+                        Spacer()
+                        Button("Cancel") { model.adding = false; model.message = "" }
+                        Button("Add") { if model.add(model.name,model.source,bundleID:model.bundleID) { model.adding = false } }
+                            .disabled(model.name.trimmingCharacters(in:.whitespaces).isEmpty).buttonStyle(.borderedProminent)
+                    }
+                }.padding(.top,10)
+            } else {
+                HStack {
+                    Button { model.name = ""; model.bundleID = nil; model.source = .client; model.adding = true } label: {
+                        Label("Add app",systemImage:"plus.circle").font(.system(size:13,weight:.medium))
+                    }.buttonStyle(.plain).foregroundColor(mint).disabled(model.policy.apps.count >= 12)
+                    Spacer()
+                    Button { model.showCatalog(true) } label: {
+                        Label("Engines",systemImage:"square.grid.2x2").font(.system(size:13,weight:.medium))
+                    }.buttonStyle(.plain).foregroundColor(mint)
+                    Spacer()
+                    Button("Equalize") { model.update { $0.balance() } }.buttonStyle(.plain).foregroundColor(muted)
+                }.padding(.top,13)
+            }
+            if !model.message.isEmpty { Text(model.message).font(.caption).foregroundColor(.orange).padding(.top,6) }
+            Text("Targets guide connected apps. Observed apps only signal demand.")
+                .font(.system(size:11)).foregroundColor(muted).fixedSize(horizontal:false,vertical:true)
+                .frame(maxWidth:.infinity,alignment:.leading).padding(.top,13)
+            }
+        }.padding(19).frame(width:432).background(Color(red:0.085,green:0.098,blue:0.13))
+            .foregroundColor(.white).preferredColorScheme(.dark)
+    }
+}

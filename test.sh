@@ -1,0 +1,18 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")"
+export PYTHONDONTWRITEBYTECODE=1
+./build.sh
+swiftc -swift-version 5 Sources/{Policy,Engine,Scheduling,Discovery}.swift Tests/PolicyTests.swift -o build/test-policy
+build/test-policy
+swiftc -swift-version 5 Adapters/GPUClient.swift Tests/Client.swift -o build/test-swift
+build/test-swift
+xcrun clang++ -std=c++17 -IAdapters -Wall -Wextra -Werror Tests/Client.cpp -o build/test-cpp
+build/test-cpp
+xcrun clang++ -std=c++20 -IAdapters -Wall -Wextra -Werror Tests/Gate.cpp -o build/test-gate
+python3 -m unittest discover -s Tests -v
+if command -v cargo >/dev/null; then
+    CARGO_TARGET_DIR="$PWD/build/rust" cargo test --locked --manifest-path Adapters/Rust/Cargo.toml
+else
+    echo "Rust test skipped. Install Cargo and rustc 1.89+ to run it."
+fi

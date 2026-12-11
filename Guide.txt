@@ -1,0 +1,44 @@
+GPU Coordinator for Apple Silicon   /   0.2.0
+
+START HERE
+
+Open the chip in the menu bar. The number and graph show overall device utilization over the last minute when macOS exposes it. They cannot tell you how much GPU time each app used.
+
+Choose Engines to see the registry. While the library is visible, the app checks recognized server APIs on their suggested local ports. It never adds a priority automatically. Choose Add beside an engine, then change its port in the row menu if needed. An online server can be idle. A loaded model by itself creates no demand.
+
+You can add up to twelve workloads. Two example entries start at 50% each. You can remove either once another entry exists. The sliders and steppers keep all shares positive and the total at 100%. Moving one proportionally adjusts the rest. Choose Equalize to reset the split.
+
+GREEN means an active cooperating lease or recent GPU completion. ORANGE means observed activity or a priority request. A gray dot means no active demand. An unconnected app needs an adapter to yield. A demand signal alone can only make other cooperating workers slow down.
+
+CHOOSE A MODE
+
+Auto divides all available shares among active entries. One active app gets 100%. With priorities of 50, 30 and 20, the first two get approximately 63 and 37 when the third is idle.
+
+Adaptive starts with Auto. In an app's options choose Set token goal and enter a measured rate to aim for. From fresh samples, the coordinator adjusts by up to five percentage points per second outside an 8% tolerance. A goal can borrow up to 40 points. A donor keeps at least five points, or its smaller starting share. Missing rates and changes in the active set reset the corresponding boost. If every app needs extra time there may be no donor. Short requests can finish before the controller reacts. Enter zero to clear a goal.
+
+Fixed applies each active app's configured share even if the others are idle. Off sends 100% to all active workers and keeps monitoring.
+
+Keep at full speed exempts a selected worker from pauses in every mode. Its reserved priority still counts toward the total. This is useful when one interactive job is sensitive to latency. Allow pacing restores normal behavior. Protecting all workers removes the benefit of pacing.
+
+Targets are approximate duty cycles. Metal assigns cores. Long GPU commands, simultaneous workers and timer granularity can cause substantial differences between a requested share and measured performance. No process is suspended. Measure background throughput as well as interactive speed.
+
+ADD A WORKLOAD
+
+Choose Add app and select an application to reserve priority while frontmost or open. A long-lived app watched while open reserves its share continuously. For a script, enter a name and copy its ID from the options menu. From the source folder, use this example to request priority for one command.
+
+    python3 Adapters/gpucoord.py my-job -- sleep 15
+
+To use an API relay, choose Copy relay command and run it in Terminal with Python 3. Point the calling client at the printed 127.0.0.1 address instead of its original local endpoint. Only requests sent through the relay count. For OpenAI clients, retain the /v1 suffix. Press Control-C to stop the relay and restore the original client URL. No relay starts automatically.
+
+LOCAL DATA AND EXIT
+
+The gear menu reveals the settings folder. It contains policy.json, the current state.json, numeric samples and lock files. Lock files can remain after work ends. Only held locks indicate activity. A client crash releases its locks. A stale snapshot releases the SDK limit in about two seconds. Some plugins can resume their own standalone policy when this app exits. To keep a connected plugin unrestricted, select Off and keep the coordinator running.
+
+Fresh installs start with SDK signals. To observe oMLX directly, choose Observe oMLX activity in its menu. This reads the port and key from ~/.omlx/settings.json and sends the key only to the configured local loopback activity endpoint. Enable it only if you trust the process on that port. Stop observing oMLX disables those reads. Earlier configurations keep their selected observation settings and may also check the local ComfyUI queue on port 8188.
+
+API discovery uses local HTTP GET requests. The optional relay forwards authorized client data, including credentials, to its fixed local upstream. Choose trusted ports. No request text, generated output, model names or keys are written by the coordinator. There is no remote telemetry. Local app labels and identifiers can still be sensitive. Review files before sharing diagnostics.
+
+Quit GPU Coordinator from the gear menu. The app does not install login items or change other apps' launch settings. Back up policy.json before downgrading. Change Adaptive to Auto before returning to a client that only supports older modes.
+
+Setup, adapters and source
+https://github.com/dgruhin-hrizn/GPU-Coordinator

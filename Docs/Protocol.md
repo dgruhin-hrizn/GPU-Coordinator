@@ -1,0 +1,64 @@
+# Local protocol v1
+
+All participants run as the same macOS user. The default directory is `~/Library/Application Support/GPU Coordinator` with mode 0700. IDs match `[a-z][a-z0-9-]{0,47}`. Use one bounded submission loop per ID. Separate workers with the same ID see the same target and can collectively exceed it.
+
+1. Hold a shared BSD flock on `client-ID.lock` while busy. Close the file on idle or cancellation. Use `request-ID.lock` for observation only and `ready-ID.lock` for installed standby state. Never unlink an active lock file. Backends without explicit job boundaries can atomically refresh `pulse-ID` with `UNIX_SECONDS 1` every 100 ms during execution. A pulse expires after 450 ms.
+2. Read the atomically replaced `state.json`. A valid version is 1. Check a finite Unix timestamp with an age of 0 to 2 seconds and an integer `targets[ID]` from 1 to 100. Release limits on missing, invalid or stale data. The writer uses compact, sorted JSON for native compatibility. It checks activity every 125 ms and refreshes the heartbeat about every 650 ms.
+3. The `allocations` dictionary tracks priority reservations. `targets` controls pacing. A protected app gets a target of 100 even when its reservation is smaller. Other fields are informational. The coordinator can apply a limit only if the worker actually reads it.
+4. Measure completed batch time, including synchronization. For a target of P, yield approximately `elapsed × (100 − P) / P`. Check cancellation and updated targets during long waits. Keep batches short. Never block a thread needed for GPU completion or event signaling. Native gates cap each added delay at 100 ms, so very low shares may be unreachable.
+5. Optionally write `rate-ID` as `UNIX_SECONDS TOKENS_PER_SECOND` via atomic replacement roughly twice a second. Report aggregate recent output speed for the ID. Samples older than two seconds are ignored. Report no request IDs, text or model names.
+
+## Client examples
+
+Python uses only the standard library. From a checkout with `Adapters` on the module path, wrap real work like this.
+
+```python
+from gpucoord import Client
+
+with Client("worker") as client:
+    for batch in batches:
+        with client.batch(synchronize=wait_for_gpu, cancel=cancelled):
+            submit(batch)
+```
+
+C++17 uses [GPUClient.hpp](../Adapters/GPUClient.hpp). The optional absolute `GPU_COORDINATOR_ROOT` override is useful in an isolated test.
+
+```cpp
+gpucoord::Client client("worker");
+client.begin();
+for (auto &batch : batches) {
+    double start = client.now();
+    submit(batch);
+    if (client.budget() < 100) {
+        wait_for_gpu();
+        client.rest(client.now() - start);
+    }
+}
+client.idle();
+```
+
+Swift uses [GPUClient.swift](../Adapters/GPUClient.swift) on a serial worker.
+
+```swift
+let client = GPUClient("worker")!
+client.begin()
+defer { client.idle() }
+for batch in batches {
+    client.batch(synchronize: waitForGPU) { submit(batch) }
+}
+```
+
+Rust uses the [local crate](../Adapters/Rust). The lease is released on drop. Supply the root explicitly.
+
+```rust
+let mut client = gpu_coordinator_client::Client::begin("worker", root).ok();
+for batch in batches {
+    let start = std::time::Instant::now();
+    submit_and_wait(batch);
+    if let Some(c) = &mut client {
+        c.rest(start.elapsed(), || false);
+    }
+}
+```
+
+For tests use `--serve --test-directory /absolute/temporary/directory` with SDK signals only. Use `--serve --lab /absolute/temporary/directory` for explicit loopback server probes. Both disable built-in observation of existing apps. Never point test commands at a live coordinator directory.

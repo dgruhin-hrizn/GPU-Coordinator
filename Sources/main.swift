@@ -1,0 +1,127 @@
+import AppKit
+import SwiftUI
+import Foundation
+
+let args = Array(CommandLine.arguments.dropFirst())
+let preview = args.first == "--preview"
+let headless = args.first == "--serve"
+if preview && args.count < 2 { exit(2) }
+let store:Store = {
+    if preview { return Store(root:FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)) }
+    if headless && args.count == 3 && ["--test-directory","--lab"].contains(args[1]) { return Store(root:URL(fileURLWithPath:args[2])) }
+    return Store.standard
+}()
+
+func runLoop(_ action:@escaping ()->Void) {
+    let timer = Timer(timeInterval:0.125,repeats:true) { _ in action() }
+    timer.tolerance = 0.018
+    RunLoop.main.add(timer,forMode:.common)
+    action()
+}
+
+final class AppDelegate:NSObject, NSApplicationDelegate, NSPopoverDelegate {
+    var item:NSStatusItem!
+    let popover = NSPopover()
+    var controller:Controller!
+    var host:NSHostingController<Panel>!
+    var activity:NSObjectProtocol?
+    func applicationDidFinishLaunching(_ notification:Notification) {
+        do { controller = try Controller(store) }
+        catch { NSAlert(error:error).runModal(); NSApp.terminate(nil); return }
+        host = NSHostingController(rootView:Panel(model:controller))
+        host.sizingOptions = [.preferredContentSize]
+        host.view.appearance = NSAppearance(named:.darkAqua)
+        popover.contentViewController = host
+        popover.delegate = self
+        popover.behavior = .transient
+        popover.appearance = NSAppearance(named:.darkAqua)
+        item = NSStatusBar.system.statusItem(withLength:NSStatusItem.variableLength)
+        if let button = item.button {
+            button.target = self
+            button.action = #selector(toggle)
+            button.image = NSImage(systemSymbolName:"cpu",accessibilityDescription:"GPU Coordinator")
+            button.imagePosition = .imageLeading
+            button.toolTip = "GPU Coordinator"
+        }
+        if preview {
+            controller.engine.offline = true
+            controller.snap = Snapshot(targets:["omlx":50,"comfyui":50],clients:["comfyui"],
+                status:["comfyui":"Pacing connected","omlx":"Generating · observed"],load:82)
+            for i in 0..<60 { let wave = 17.0 * sin(Double(i)/3.0); controller.history.append(56 + Int(wave) + (i%7)*3) }
+            controller.history[59] = 82
+            controller.policy.mode = .adaptive
+            controller.policy.apps[1].goal = 100
+            controller.policy.add(Workload(id:"llama",name:"llama.cpp",weight:1,source:.client,adapter:"llama",port:8080))
+            controller.snap.targets = ["comfyui":40,"omlx":60]
+            controller.snap.rates = ["omlx":87.3]
+            controller.snap.detected = ["llama","ollama"]
+            controller.snap.status["llama"] = "Idle · observed"
+            if args.contains("--add") { controller.adding = true }
+            if args.contains("--catalog") { controller.catalog = true }
+            DispatchQueue.main.asyncAfter(deadline:.now()+0.35) { self.capture() }
+            return
+        }
+        activity = ProcessInfo.processInfo.beginActivity(options:[.userInitiatedAllowingIdleSystemSleep],reason:"Update active GPU client budgets")
+        controller.onTick = { [weak self] snap in
+            self?.item.button?.title = snap.load.map { " \($0)%" } ?? ""
+            self?.item.button?.font = .monospacedDigitSystemFont(ofSize:12,weight:.medium)
+        }
+        runLoop { [weak self] in self?.controller.refresh() }
+    }
+    func capture() {
+        let view = host.view
+        let size = view.fittingSize
+        let window = NSWindow(contentRect:NSRect(origin:.zero,size:size),styleMask:[.borderless],backing:.buffered,defer:false)
+        window.contentView = view
+        window.appearance = NSAppearance(named:.darkAqua)
+        view.frame = NSRect(origin:.zero,size:size)
+        view.layoutSubtreeIfNeeded()
+        if let rep = view.bitmapImageRepForCachingDisplay(in:view.bounds) {
+            view.cacheDisplay(in:view.bounds,to:rep)
+            try? rep.representation(using:.png,properties:[:])?.write(to:URL(fileURLWithPath:args[1]))
+        }
+        try? FileManager.default.removeItem(at:store.root)
+        NSApp.terminate(nil)
+    }
+    func popoverDidClose(_ notification: Notification) {
+        controller.engine.discovery.scanning = false
+    }
+    @objc func toggle() {
+        if popover.isShown { popover.performClose(nil) }
+        else if let button = item.button {
+            controller.engine.discovery.scanning = controller.catalog
+            NSApp.activate(ignoringOtherApps:true)
+            popover.contentSize = host.view.fittingSize
+            popover.show(relativeTo:button.bounds,of:button,preferredEdge:.minY)
+            popover.contentViewController?.view.window?.makeKey()
+        }
+    }
+    func applicationShouldHandleReopen(_ sender:NSApplication, hasVisibleWindows flag:Bool)->Bool {
+        if !popover.isShown { toggle() }
+        return true
+    }
+}
+
+if headless {
+    guard args.count == 1 || (args.count == 3 && ["--test-directory","--lab"].contains(args[1]) && args[2].hasPrefix("/")) else {
+        fputs("Usage: --serve [--test-directory ABSOLUTE_PATH | --lab ABSOLUTE_PATH]\n",stderr)
+        exit(2)
+    }
+    do {
+        let engine = try Engine(store)
+        engine.offline = args.contains("--test-directory")
+        engine.lab = args.contains("--lab")
+        var p = try store.policy()
+        runLoop {
+            if let next = try? store.policy() { p = next }
+            do { _ = try engine.tick(p) } catch { fputs("Snapshot failed\n",stderr) }
+        }
+        RunLoop.main.run()
+    } catch { fputs("\(error.localizedDescription)\n",stderr); exit(1) }
+} else {
+    let application = NSApplication.shared
+    application.setActivationPolicy(.accessory)
+    let delegate = AppDelegate()
+    application.delegate = delegate
+    application.run()
+}
