@@ -1,4 +1,4 @@
-GPU Coordinator for Apple Silicon   /   0.4.0
+GPU Coordinator for Apple Silicon   /   0.4.1
 
 START HERE
 
@@ -13,6 +13,10 @@ Choose Engines to see the registry. Adding a server enables checks on its listed
 You can add up to twelve workloads. Two example entries start at 50% each. You can remove either once another entry exists. The sliders and steppers keep all shares positive and the total at 100%. Moving one proportionally adjusts the rest. Choose Equalize to reset the split.
 
 GREEN means an active cooperating lease or recent GPU completion. ORANGE means observed activity or a priority request. A gray dot means no active demand. An unconnected app needs an adapter to yield. A demand signal alone can only make other cooperating workers slow down.
+
+INCLUDE APPS
+
+Choose Include Apps → Choose Apps… and select the apps you normally open from the Dock or Finder. Included apps show Open or Closed. CPU managed and GPU managed indicate separate busy adapters. Open · watch only means the app is visible and waiting for a worker. An idle app takes no share. Use the CPU and GPU tabs on the main page to set a share or maximum for an included app. Desktop apps need an adapter to follow those targets.
 
 CPU AND GPU
 

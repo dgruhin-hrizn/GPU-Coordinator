@@ -12,7 +12,7 @@ GPU Coordinator is a macOS menu bar app that helps local AI workloads share CPU 
 >
 > Monitoring works as soon as you open the app. To share GPU time, at least one workload needs a pacing adapter. Version 0.3.4 comes in two editions, both Developer ID signed by **HORIZN INC** and notarized by Apple. Neither has analytics or a cloud backend. You can [review and build it locally](Docs/Verification.md#build-and-inspect-locally). Development used substantial AI assistance. There has been no independent security audit.
 
-**Development version 0.4.0** adds CPU sharing and per-resource maximums. Signing is complete. Notarization and publication are pending. The downloads below are the previous GPU-only release.
+**Development version 0.4.1** adds CPU sharing and per-resource maximums. Signing is complete. Notarization and publication are pending. The downloads below are the previous GPU-only release.
 
 ## Choose one download
 
@@ -85,6 +85,10 @@ python3 -B "/Applications/GPU Coordinator.app/Contents/Resources/Adapters/gpucoo
 The launcher samples its direct child's CPU time, releases its reservation after about 350 ms of inactivity and uses short stop/resume cycles while limited. It leaves subprocesses alone. Use this only for single-process, CPU-bound tools. Pausing a process also pauses its UI, locks and GPU submissions. For mixed workloads, use the [Python or Swift batch API](Docs/Protocol.md#cpu-workers) at safe checkpoints. See [recovery and limitations](SECURITY.md).
 
 CPU percentages describe a worker’s running time. A 50% target can use half of one core for a single-thread job or many cores for a parallel one. In a short test with two single-thread spin loops on Apple Silicon, 30/70 measured 29.8% and 69.4% of one core. The first worker returned to 99.9% alone and measured 40.4% with a 40% solo maximum. The chart shows system-wide utilization across all cores. These figures do not predict GPU throughput.
+
+### Include desktop apps
+
+Choose **Include Apps → Choose Apps…**, then open an app from the Dock or Finder. The list matches it by bundle identifier and shows whether its CPU or GPU adapter is busy. An open app waiting for an adapter takes no share. Set priorities and maximums on the main CPU and GPU tabs. Developers can use the [Swift SDK's bundle-based integration](Docs/Protocol.md#included-mac-apps) so each app finds its policy automatically.
 
 ## Quick start
 

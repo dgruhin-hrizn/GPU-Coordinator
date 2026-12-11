@@ -19,6 +19,7 @@ struct Workload: Codable, Identifiable, Equatable {
     var weight: Int
     var source: Source
     var bundleID: String? = nil
+    var includeOnLaunch: Bool? = nil
     var adapter: String? = nil
     var port: Int? = nil
     var goal: Int? = nil
@@ -26,6 +27,10 @@ struct Workload: Codable, Identifiable, Equatable {
     var cpuWeight: Int?
     var cpuMax: Int?
     var gpuMax: Int?
+    static func validBundleID(_ id: String) -> Bool {
+        id.range(of: "^[A-Za-z0-9][A-Za-z0-9.-]{0,199}\\z", options: .regularExpression) != nil
+    }
+    var includedBundle: String? { includeOnLaunch == true ? bundleID : nil }
     var cpuShare: Int { cpuWeight ?? weight }
     func share(_ cpu: Bool) -> Int { cpu ? cpuShare : weight }
     func ceiling(_ cpu: Bool) -> Int { (cpu ? cpuMax : gpuMax) ?? 100 }
@@ -41,9 +46,11 @@ struct Policy: Codable, Equatable {
     var valid: Bool {
         (thermal?.valid ?? true) && (boost?.valid ?? true) &&
         (1...12).contains(apps.count) && Set(apps.map(\.id)).count == apps.count &&
+        Set(apps.compactMap(\.includedBundle)).count == apps.compactMap(\.includedBundle).count &&
         apps.allSatisfy { (1...100).contains($0.weight) && (1...100).contains($0.cpuShare) &&
             (1...100).contains($0.ceiling(true)) && (1...100).contains($0.ceiling(false)) && !$0.name.isEmpty && $0.name.count <= 80 &&
             (1...100000).contains($0.goal ?? 1) && (1...65535).contains($0.port ?? 1) &&
+            ($0.includeOnLaunch != true || ($0.bundleID.map(Workload.validBundleID) ?? false)) &&
             ($0.source != .generation || $0.id == "omlx") &&
             ($0.adapter == nil || EngineKind(rawValue:$0.adapter!) != nil) &&
             $0.id.range(of: "^[a-z][a-z0-9-]{0,47}\\z", options: .regularExpression) != nil } &&
@@ -131,6 +138,7 @@ struct Snapshot: Codable, Equatable {
     var mode: Mode = .auto
     var targets: [String:Int] = [:]
     var cpuTargets: [String:Int] = [:]
+    var includedApps: [String:String]? = nil
     var clients: [String] = []
     var status: [String:String] = [:]
     var load: Int? = nil

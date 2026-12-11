@@ -166,7 +166,23 @@ final class Engine {
         let now = Date()
         let ready = locked(store.file("ready-comfyui.lock"))
         let nativeReady = locked(store.file("ready-omlx.lock"))
-        let live = policy.apps.filter { locked(store.file("client-\($0.id).lock")) || sample("pulse-\($0.id)",at:now,ttl:0.45) != nil }.map(\.id)
+        let watchesApps = !offline && !lab && policy.apps.contains { $0.bundleID != nil }
+        let runningBundles = watchesApps ? Set(NSWorkspace.shared.runningApplications.compactMap(\.bundleIdentifier)) : []
+        let included = policy.apps.compactMap { app -> (String,String)? in
+            guard let bundle = app.includedBundle, runningBundles.contains(bundle) else { return nil }
+            return (bundle,app.id)
+        }
+        func busy(_ app:Workload, cpu:Bool) -> Bool {
+            if let bundle = app.includedBundle {
+                guard runningBundles.contains(bundle) else { return false }
+                let resource = cpu ? "cpu" : "gpu"
+                if locked(store.file("app-\(resource)-\(bundle).lock")) { return true }
+            }
+            let role = cpu ? "cpu" : "client"
+            return locked(store.file("\(role)-\(app.id).lock")) ||
+                (!cpu && sample("pulse-\(app.id)",at:now,ttl:0.45) != nil)
+        }
+        let live = policy.apps.filter { busy($0,cpu:false) }.map(\.id)
         if !offline { discovery.poll(policy,now:now) }
         if !offline && !lab {
             if !checking && now.timeIntervalSince(lastProbe) > (live.isEmpty ? 0.85 : 0.23)
@@ -191,19 +207,19 @@ final class Engine {
         }
         let legacy = !offline && !lab && locked(FileManager.default.homeDirectoryForCurrentUser
             .appendingPathComponent(".cache/comfyui-omlx-pacing/priority.lock"))
-        let watchesApps = !offline && !lab && policy.apps.contains { $0.bundleID != nil }
         if watchesApps, let front = NSWorkspace.shared.frontmostApplication?.bundleIdentifier,
            front != Bundle.main.bundleIdentifier { lastFront = front }
         var active = Set(live)
         var snap = Snapshot(mode:policy.mode, clients:live, load:load)
-        let cpu = policy.apps.filter { locked(store.file("cpu-\($0.id).lock")) }
+        snap.includedApps = Dictionary(uniqueKeysWithValues:included)
+        let cpu = policy.apps.filter { busy($0,cpu:true) }
         snap.cpuTargets = policy.targets(Set(cpu.map(\.id)),cpu:true)
         snap.detected = discovery.detected(policy,now:now)
         for app in policy.apps {
             let signal = app.source == .generation ? (now.timeIntervalSince(lastActivity) < 2 ? omlx : nil)
                                                    : discovery.signal(app,now:now)
             let requested = locked(store.file("request-\(app.id).lock"))
-            let running = watchesApps && (app.bundleID.map { !NSRunningApplication.runningApplications(withBundleIdentifier:$0).isEmpty } ?? false)
+            let running = app.bundleID.map(runningBundles.contains) ?? false
             var detail = "Idle"
             if live.contains(app.id) {
                 detail = "Pacing connected"
@@ -224,6 +240,8 @@ final class Engine {
                     detail = "Queue busy · restart to connect"
                 }
                 else { detail = queue == nil ? "Waiting for adapter" : "Restart to connect" }
+            } else if app.includedBundle != nil {
+                detail = running ? "Open · watching for work" : "Closed · watching for launch"
             } else if app.source == .frontmost || app.source == .running {
                 let focus = app.source == .frontmost
                 if running && (!focus || lastFront == app.bundleID) {

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.4.1 · December 11, 2026
+
+- Added Include Apps for normal macOS launches. Open apps enter the CPU and GPU schedules when an adapter signals work. The list shows open, closed, and live adapter status for each resource.
+- Added bundle identifier support to the Swift worker SDK.
+
 ## 0.4.0 · December 11, 2026
 
 - Set CPU and GPU priorities independently. Each active pool reclaims idle shares and redistributes headroom under per-worker maximums. Fixed policies now open in Auto. Set each desired ceiling explicitly.

@@ -23,6 +23,17 @@ with Client("encode", role="cpu") as worker:
 
 Swift clients can call `GPUClient("encode", cpu: true, root: directory)`, then `begin()`, `batch { ... }` and `idle()`. Run on a dedicated worker thread. Each resource has its own 1–100 priority and optional maximum in policy.json. The fields are `weight`, `cpuWeight`, `gpuMax` and `cpuMax`. Missing CPU weights inherit GPU priorities until the first edit. Off bypasses ceilings. Existing C++ and Rust integrations remain GPU-only.
 
+## Included Mac apps
+
+Select the app in **Include Apps**. A native app can use the Swift SDK with its own bundle identifier:
+
+~~~swift
+let gpu = GPUClient(application: .main)
+let cpu = GPUClient(application: .main, cpu: true)
+~~~
+
+Hold each lease with `begin()` and `idle()` on its own worker while that resource is busy. These clients use `app-gpu-BUNDLEID.lock` and `app-cpu-BUNDLEID.lock`. The coordinator resolves the bundle identifier against the user's configured app and macOS's running-app list. Its `includedApps` snapshot field maps currently open, included bundle identifiers to policy IDs. The client looks up that policy ID in the relevant targets dictionary. A missing mapping or target releases pacing. Use a workload-ID client when publishing throughput samples.
+
 ## Client examples
 
 Python uses only the standard library. From a checkout with `Adapters` on the module path, wrap real work like this.

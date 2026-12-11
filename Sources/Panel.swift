@@ -17,6 +17,7 @@ final class Controller: ObservableObject {
     @Published var message = ""
     @Published var cpuPage = false
     @Published var adding = false
+    @Published var includedAppsOpen = false
     @Published var catalog = false
     @Published var scanLibrary = false {
         didSet { engine.discovery.scanning = scanLibrary && catalog }
@@ -115,6 +116,43 @@ final class Controller: ObservableObject {
             }
         } catch { message = error.localizedDescription }
     }
+    func chooseIncludedApp() {
+        let picker = NSOpenPanel()
+        picker.allowedContentTypes = [.applicationBundle]
+        picker.directoryURL = URL(fileURLWithPath:"/Applications")
+        picker.allowsMultipleSelection = true
+        picker.prompt = "Include"
+        guard picker.runModal() == .OK else { return }
+        var skipped = [String]()
+        update { policy in
+            for url in picker.urls {
+                let name = url.deletingPathExtension().lastPathComponent
+                guard let bundle = Bundle(url:url)?.bundleIdentifier, Workload.validBundleID(bundle),
+                      bundle != Bundle.main.bundleIdentifier else {
+                    skipped.append(name)
+                    continue
+                }
+                if let index = policy.apps.firstIndex(where: { $0.bundleID == bundle }) {
+                    policy.apps[index].includeOnLaunch = true
+                    continue
+                }
+                guard policy.apps.count < 12 else { skipped.append(name); continue }
+                let label = String(name.prefix(80))
+                let slug = name.lowercased().replacingOccurrences(of:"[^a-z0-9]+",with:"-",options:.regularExpression)
+                    .trimmingCharacters(in:CharacterSet(charactersIn:"-"))
+                let base = String((slug.first?.isLetter == true ? slug : "app-" + slug).prefix(42))
+                var id = base
+                var suffix = 2
+                while policy.apps.contains(where:{ $0.id == id }) {
+                    id = base + "-" + String(suffix)
+                    suffix += 1
+                }
+                policy.add(Workload(id:id, name:label, weight:1, source:.client,
+                                    bundleID:bundle, includeOnLaunch:true))
+            }
+        }
+        if message.isEmpty && !skipped.isEmpty { message = "Couldn’t include " + skipped.joined(separator:", ") + "." }
+    }
     func add(_ name:String, _ source: Source, bundleID:String? = nil) -> Bool {
         let label = String(name.trimmingCharacters(in:.whitespacesAndNewlines).prefix(40))
         let slug = label.lowercased().replacingOccurrences(of:"[^a-z0-9]+",with:"-",options:.regularExpression)
@@ -191,7 +229,7 @@ struct AppRow: View {
                             NSPasteboard.general.setString("python3 -B " + ("'" + path.replacingOccurrences(of:"'",with:"'\\''") + "'") + " --cpu " + app.id + " -- ",forType:.string)
                         }
                     } else {
-                        if app.bundleID != nil {
+                        if app.bundleID != nil && app.includedBundle == nil {
                             Button(app.source == .frontmost ? "Request while open" : "Request while frontmost") {
                                 model.update { p in
                                     if let i = p.apps.firstIndex(where: { $0.id == app.id }) {
@@ -285,16 +323,17 @@ struct Panel: View {
     var body: some View {
         VStack(spacing:0) {
             HStack(spacing:9) {
-                if model.thermalOpen || model.settingsOpen {
+                if model.thermalOpen || model.settingsOpen || model.includedAppsOpen {
                     Button {
                         if model.settingsOpen { model.settingsOpen = false }
-                        else { model.thermalOpen = false }
+                        else if model.thermalOpen { model.thermalOpen = false }
+                        else { model.includedAppsOpen = false; model.message = "" }
                     } label: {
                         Image(systemName:"chevron.left").font(.system(size:13,weight:.bold))
                             .frame(width:26,height:26).background(Circle().fill(.white.opacity(0.09)))
                     }.buttonStyle(.plain).accessibilityLabel("Back").keyboardShortcut(.cancelAction)
                     .help("Return to the previous page. An active fan session continues.")
-                    Text(model.settingsOpen ? "Settings" : "Thermals").font(.system(size:18,weight:.semibold))
+                    Text(model.settingsOpen ? "Settings" : model.thermalOpen ? "Thermals" : "Include Apps").font(.system(size:18,weight:.semibold))
                 } else {
                     Image(systemName:"cpu").font(.system(size:19,weight:.medium)).foregroundColor(mint)
                     Text("GPU Coordinator").font(.system(size:17,weight:.semibold))
@@ -311,6 +350,8 @@ struct Panel: View {
                 SettingsPanel(model:model)
             } else if model.thermalOpen {
                 ThermalPanel(model:model,boost:model.boost)
+            } else if model.includedAppsOpen {
+                IncludedAppsPanel(model:model)
             } else if model.catalog {
                 CatalogPanel(model:model)
             } else {
@@ -390,6 +431,13 @@ struct Panel: View {
                         Label("Add app",systemImage:"plus.circle").font(.system(size:13,weight:.medium))
                     }.buttonStyle(.plain).foregroundColor(mint).disabled(model.policy.apps.count >= 12)
                     .help("Choose a Mac app or name a script. You can add up to twelve workloads.")
+                    Button {
+                        model.message = ""
+                        model.includedAppsOpen = true
+                    } label: {
+                        Label("Include Apps",systemImage:"macwindow").font(.system(size:13,weight:.medium))
+                    }.buttonStyle(.plain).foregroundColor(mint)
+                        .help("Choose desktop apps to watch when opened from the Dock or Finder.")
                     Spacer()
                     Button { model.showCatalog(true) } label: {
                         Label("Engines",systemImage:"square.grid.2x2").font(.system(size:13,weight:.medium))

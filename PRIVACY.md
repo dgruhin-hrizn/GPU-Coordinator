@@ -1,6 +1,6 @@
 # Privacy and permissions
 
-GPU Coordinator 0.4.0 · December 11, 2026
+GPU Coordinator 0.4.1 · December 11, 2026
 
 **No account, analytics, ads, crash uploader, cloud backend or automatic updater.** The coordinator has no service that receives your data. A fresh installation uses local files and hardware readings. It makes no HTTP probes until you choose an integration or explicitly check the engine library. An upgrade keeps previously configured observers. The app runs as a normal, unsandboxed macOS process.
 
@@ -11,7 +11,7 @@ GPU Coordinator 0.4.0 · December 11, 2026
 | Scheduling | IDs, labels, weights, recent activity, throughput and requested duty cycles | Files shared with other processes under your macOS account. Remove a row to stop scheduling that ID. |
 | Hardware | System GPU utilization, thermal pressure, GPU temperature channels, fan speeds, minimum and maximum RPM, targets and available modes | Read locally via macOS and IOKit. The latest summary goes into the state file. The one-minute load graph lives in memory. |
 | Optional CPU launcher | Direct child PID, start time, status and cumulative CPU time | Read locally for activity and recovery. The launcher passes the command to the child. Arguments may appear in shell history and process listings. The coordinator receives a workload lock, not command arguments. |
-| App focus or launch | Frontmost bundle identifier and whether selected applications are running | Enabled by adding an app with this trigger. Remove its row to stop. No screen or keystroke capture. |
+| App focus or launch | Frontmost bundle identifier and whether selected applications are running | Enabled by selecting an app in Include Apps or adding an app with a focus or launch trigger. Included app state stores the bundle identifier and workload ID while the app is open. Remove its row to stop. No screen or keystroke capture. |
 | Engine checks | Status, metrics, versions and sometimes model lists in the HTTP response | HTTP GET to 127.0.0.1 on the configured port. Remove the entry to stop. The optional library switch checks additional [registry](Registry/engines.json) entries until you close the library or popover. |
 | oMLX observation | Port and API key from `~/.omlx/settings.json`, activity response including model metadata and rates | After opting in, the configured key goes as a bearer token to `127.0.0.1` on the configured port at `/admin/api/activity`. Choose **Stop observing oMLX** to stop polling. Use SDK signals to avoid granting key access. |
 | Older configurations | ComfyUI queue status and a local priority lock | Legacy ComfyUI rows without an adapter can check `127.0.0.1:8188/prompt`. Remove and re-add as an SDK client to stop this check. |
