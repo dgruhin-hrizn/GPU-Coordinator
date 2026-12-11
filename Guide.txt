@@ -1,4 +1,4 @@
-GPU Coordinator for Apple Silicon   /   0.4.1
+Hot Load for Apple Silicon   /   0.4.2
 
 START HERE
 
@@ -68,7 +68,7 @@ Fresh installs start with SDK signals. To observe oMLX directly, choose Observe 
 
 API discovery uses local HTTP GET requests. The optional relay forwards authorized client data, including credentials, to its fixed local upstream. Choose trusted ports. No request text, generated output, model names or keys are written by the coordinator. There is no remote telemetry. Local app labels and identifiers can still be sensitive. Review files before sharing diagnostics.
 
-Quit GPU Coordinator from the gear menu. The app does not install login items or change other apps' launch settings. Back up policy.json before downgrading. Change Adaptive to Auto before returning to a client that only supports older modes.
+Quit Hot Load from the gear menu. The app does not install login items or change other apps' launch settings. Back up policy.json before downgrading. Change Adaptive to Auto before returning to a client that only supports older modes.
 
 Setup, adapters and source
 https://github.com/dgruhin-hrizn/GPU-Coordinator

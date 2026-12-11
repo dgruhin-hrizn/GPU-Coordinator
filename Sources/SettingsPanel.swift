@@ -66,10 +66,10 @@ struct SettingsPanel: View {
             }
             Divider()
             HStack {
-                Text("GPU Coordinator " + (Bundle.main.object(forInfoDictionaryKey:"CFBundleShortVersionString") as? String ?? ""))
+                Text("Hot Load " + (Bundle.main.object(forInfoDictionaryKey:"CFBundleShortVersionString") as? String ?? ""))
                     .foregroundColor(muted).font(.caption)
                 Spacer()
-                Button("Quit GPU Coordinator") { NSApp.terminate(nil) }.keyboardShortcut("q")
+                Button("Quit Hot Load") { NSApp.terminate(nil) }.keyboardShortcut("q")
                     .help("Stop fan control first and check that every fan says Automatic before quitting.")
             }
         }.font(.system(size:13))

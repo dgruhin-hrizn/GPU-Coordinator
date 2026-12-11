@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.4.2 · December 11, 2026
+
+- Renamed the app and repository to Hot Load. Keeps the macOS bundle identifier and local settings paths for compatibility.
+
 ## 0.4.1 · December 11, 2026
 
 - Added Include Apps for normal macOS launches. Open apps enter the CPU and GPU schedules when an adapter signals work. The list shows open, closed, and live adapter status for each resource.
@@ -42,6 +46,6 @@
 - Added Apple Silicon CI, a standard bundle inventory check and a tag-based build provenance workflow.
 - Added a separate experimental fan-enabled source build. Direct writes require a temporary authorized session. Automatic handback has simulated test coverage only. The public app contains no fan helper.
 
-## [0.2.0](https://github.com/dgruhin-hrizn/GPU-Coordinator/releases/tag/v0.2.0)
+## [0.2.0](https://github.com/dgruhin-hrizn/Hot-Load/releases/tag/v0.2.0)
 
 - Introduced the standalone coordinator, automatic and adaptive priorities, protected clients, the local file protocol, four SDKs and optional engine adapters.

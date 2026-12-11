@@ -336,7 +336,7 @@ struct Panel: View {
                     Text(model.settingsOpen ? "Settings" : model.thermalOpen ? "Thermals" : "Include Apps").font(.system(size:18,weight:.semibold))
                 } else {
                     Image(systemName:"cpu").font(.system(size:19,weight:.medium)).foregroundColor(mint)
-                    Text("GPU Coordinator").font(.system(size:17,weight:.semibold))
+                    Text("Hot Load").font(.system(size:17,weight:.semibold))
                 }
                 Spacer()
                 if !model.settingsOpen {

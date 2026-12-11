@@ -19,7 +19,7 @@ PROJECT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(PROJECT / "Adapters"))
 from gpucoord import Client
 
-BINARY = PROJECT / "build/GPU Coordinator.app/Contents/MacOS/GPUCoordinator"
+BINARY = PROJECT / "build/Hot Load.app/Contents/MacOS/GPUCoordinator"
 
 
 @contextlib.contextmanager

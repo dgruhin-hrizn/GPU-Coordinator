@@ -1,22 +1,22 @@
-# Verify GPU Coordinator 0.3.4
+# Verify Hot Load 0.4.2
 
-Get one app from [the 0.3.4 release](https://github.com/dgruhin-hrizn/GPU-Coordinator/releases/tag/v0.3.4). Both apps are signed by **HORIZN INC**, Team ID `K5K2SPTZVV`, and notarized by Apple. Both contain an app named GPU Coordinator. Choose Standard unless you specifically want to try [experimental fan control](Thermals.md).
+Get one app from [the 0.4.2 release](https://github.com/dgruhin-hrizn/Hot-Load/releases/tag/v0.4.2). Both apps are signed by **HORIZN INC**, Team ID `K5K2SPTZVV`, and notarized by Apple. Both contain an app named Hot Load. Choose Standard unless you specifically want to try [experimental fan control](Thermals.md).
 
 ## Check the publisher on your Mac
 
 Extract the ZIP in Finder. In Terminal, switch to the folder containing the extracted app and run these commands before opening it.
 
 ```sh
-app="GPU Coordinator.app"
+app="Hot Load.app"
 codesign --verify --deep --strict --verbose=2 "$app"
 codesign -dv --verbose=4 "$app"
 spctl --assess --type execute --verbose=4 "$app"
 ls -1 "$app/Contents/MacOS"
 ```
 
-Look for `Developer ID Application: HORIZN INC (K5K2SPTZVV)`, an accepted Gatekeeper assessment and `source=Notarized Developer ID`. Standard contains only `GPUCoordinator` in that directory. Fan Boost includes `GPUFanBoost` as well. If you have Xcode command line tools, `xcrun stapler validate "GPU Coordinator.app"` also checks the attached ticket. Neither edition should ask for administrator access at launch. Do not bypass Gatekeeper or remove quarantine.
+Look for `Developer ID Application: HORIZN INC (K5K2SPTZVV)`, an accepted Gatekeeper assessment and `source=Notarized Developer ID`. Standard contains only `GPUCoordinator` in that directory. Fan Boost includes `GPUFanBoost` as well. If you have Xcode command line tools, `xcrun stapler validate "Hot Load.app"` also checks the attached ticket. Neither edition should ask for administrator access at launch. Do not bypass Gatekeeper or remove quarantine.
 
-Apple notarization is a software distribution check. It does not establish that hardware fan control has been tested or that your model is supported. [Report discrepancies privately](https://github.com/dgruhin-hrizn/GPU-Coordinator/security/advisories/new).
+Apple notarization is a software distribution check. It does not establish that hardware fan control has been tested or that your model is supported. [Report discrepancies privately](https://github.com/dgruhin-hrizn/Hot-Load/security/advisories/new).
 
 ## Check the archives and source
 
@@ -28,18 +28,18 @@ For all files, use an empty directory and a current authenticated [GitHub CLI](h
 
 ```sh
 set -e
-repo=dgruhin-hrizn/GPU-Coordinator
-v=0.3.4
-gh release download "v$v" --repo "$repo" --pattern "GPU-Coordinator-$v-*"
-for file in "GPU-Coordinator-$v-source.zip" "GPU-Coordinator-$v-SHA256SUMS.txt"; do
+repo=dgruhin-hrizn/Hot-Load
+v=0.4.2
+gh release download "v$v" --repo "$repo" --pattern "Hot-Load-$v-*"
+for file in "Hot-Load-$v-source.zip" "Hot-Load-$v-SHA256SUMS.txt"; do
   gh attestation verify "$file" --repo "$repo" \
     --signer-workflow "$repo/.github/workflows/release.yml" \
     --source-ref "refs/tags/v$v" --deny-self-hosted-runners
 done
-shasum -a 256 -c "GPU-Coordinator-$v-SHA256SUMS.txt"
+shasum -a 256 -c "Hot-Load-$v-SHA256SUMS.txt"
 ```
 
-Expect two verified attestations and three matching checksums. Use the named ZIP files. GitHub's generic source links have different archive contents. [Version 0.3.0](https://github.com/dgruhin-hrizn/GPU-Coordinator/blob/v0.3.0/Docs/Verification.md) used a different process with an ad hoc app signature.
+For version 0.3.4, use the [verification instructions from that release](https://github.com/dgruhin-hrizn/Hot-Load/blob/v0.3.4/Docs/Verification.md). Expect two verified attestations and three matching checksums. Use the named ZIP files. GitHub's generic source links have different archive contents. [Version 0.3.0](https://github.com/dgruhin-hrizn/Hot-Load/blob/v0.3.0/Docs/Verification.md) used a different process with an ad hoc app signature.
 
 ## Build and inspect locally
 
@@ -50,7 +50,7 @@ On Apple Silicon with macOS 14 or later, extract the verified source ZIP. Review
 python3 Tools/check_bundle.py
 ```
 
-To check the two official downloads saved in the parent folder against the same source, run `./Tools/verify_release.sh ..`. It verifies file hashes before extraction, then checks the resource inventory, executable identifiers, architecture, signing certificate, hardened runtime, secure timestamps, notarization tickets and Gatekeeper. Fan Boost also has a pinned digest for its nested helper.
+With the checkout for the matching release tag and both downloads saved in the parent folder, run `./Tools/verify_release.sh ..`. It verifies file hashes before extraction, then checks the resource inventory, executable identifiers, architecture, signing certificate, hardened runtime, secure timestamps, notarization tickets and Gatekeeper. Fan Boost also has a pinned digest for its nested helper.
 
 Local builds default to ad hoc signatures. Build the separate fan variant with `./build.sh --with-fan-boost`. No third-party package download is needed for the app. The separate Rust SDK uses its [lockfile](../Adapters/Rust/Cargo.lock) when tested with Cargo. Toolchain differences and signature timestamps can change binaries. There is no bit-for-bit reproducibility claim.
 

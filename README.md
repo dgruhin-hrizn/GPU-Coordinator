@@ -1,29 +1,31 @@
-# GPU Coordinator
+# Hot Load
 
-GPU Coordinator is a macOS menu bar app that helps local AI workloads share CPU and GPU time on Apple Silicon. A background job can give an interactive request room to run, then return to full speed when the request ends.
+**Run more. Keep your cool.**
+
+Hot Load is a macOS menu bar app that helps local AI workloads share CPU and GPU time on Apple Silicon. A background job can give an interactive request room to run, then return to full speed when the request ends.
 
 **Free · MIT · Apple Silicon · macOS 14+**
 
-[Releases](https://github.com/dgruhin-hrizn/GPU-Coordinator/releases) · [Verify a download](Docs/Verification.md) · [Privacy](PRIVACY.md) · [Security](SECURITY.md) · [Connect an engine](Docs/Adapters.md) · [Contribute](CONTRIBUTING.md)
+[Releases](https://github.com/dgruhin-hrizn/Hot-Load/releases) · [Verify a download](Docs/Verification.md) · [Privacy](PRIVACY.md) · [Security](SECURITY.md) · [Connect an engine](Docs/Adapters.md) · [Contribute](CONTRIBUTING.md)
 
-[![Tests](https://github.com/dgruhin-hrizn/GPU-Coordinator/actions/workflows/ci.yml/badge.svg)](https://github.com/dgruhin-hrizn/GPU-Coordinator/actions/workflows/ci.yml)
+[![Tests](https://github.com/dgruhin-hrizn/Hot-Load/actions/workflows/ci.yml/badge.svg)](https://github.com/dgruhin-hrizn/Hot-Load/actions/workflows/ci.yml)
 
 > **Before you install**
 >
-> Monitoring works as soon as you open the app. To share GPU time, at least one workload needs a pacing adapter. Version 0.3.4 comes in two editions, both Developer ID signed by **HORIZN INC** and notarized by Apple. Neither has analytics or a cloud backend. You can [review and build it locally](Docs/Verification.md#build-and-inspect-locally). Development used substantial AI assistance. There has been no independent security audit.
+> Monitoring works as soon as you open the app. To share GPU time, at least one workload needs a pacing adapter. Version 0.4.2 comes in two editions, both Developer ID signed by **HORIZN INC** and notarized by Apple. Neither has analytics or a cloud backend. You can [review and build it locally](Docs/Verification.md#build-and-inspect-locally). Development used substantial AI assistance. There has been no independent security audit.
 
-**Development version 0.4.1** adds CPU sharing and per-resource maximums. Signing is complete. Notarization and publication are pending. The downloads below are the previous GPU-only release.
+Hot Load was previously called GPU Coordinator. Existing settings and adapter connections carry over.
 
 ## Choose one download
 
-| [Release 0.3.4](https://github.com/dgruhin-hrizn/GPU-Coordinator/releases/tag/v0.3.4) | What it includes |
+| [Release 0.4.2](https://github.com/dgruhin-hrizn/Hot-Load/releases/tag/v0.4.2) | What it includes |
 | --- | --- |
-| [Standard for Apple Silicon](https://github.com/dgruhin-hrizn/GPU-Coordinator/releases/download/v0.3.4/GPU-Coordinator-0.3.4-macOS-arm64.zip) | Recommended. Workload priorities, adaptive pacing, temperatures and fan RPM. No privileged helper or administrator prompt. |
-| [Fan Boost for Apple Silicon](https://github.com/dgruhin-hrizn/GPU-Coordinator/releases/download/v0.3.4/GPU-Coordinator-0.3.4-Fan-Boost-macOS-arm64.zip) | All standard features plus experimental fixed RPM holds and temperature curves. Requires administrator approval only when starting boost. Fixed holds have simulation coverage. Short curve handback tests passed on one M5 Ultra Mac Studio. [Read the safety limits first](Docs/Thermals.md#experimental-fan-boost). |
+| [Standard for Apple Silicon](https://github.com/dgruhin-hrizn/Hot-Load/releases/download/v0.4.2/Hot-Load-0.4.2-macOS-arm64.zip) | Recommended. Workload priorities, adaptive pacing, temperatures and fan RPM. No privileged helper or administrator prompt. |
+| [Fan Boost for Apple Silicon](https://github.com/dgruhin-hrizn/Hot-Load/releases/download/v0.4.2/Hot-Load-0.4.2-Fan-Boost-macOS-arm64.zip) | All standard features plus experimental fixed RPM holds and temperature curves. Requires administrator approval only when starting boost. Fixed holds have simulation coverage. Short curve handback tests passed on one M5 Ultra Mac Studio. [Read the safety limits first](Docs/Thermals.md#experimental-fan-boost). |
 
-[Verify the ZIP and publisher](Docs/Verification.md), extract the app and drag **GPU Coordinator.app** to **Applications**. Open it from there and look for a fan or chip in the menu bar. Both editions keep the same settings and launch with boost off.
+[Verify the ZIP and publisher](Docs/Verification.md), extract the app and drag **Hot Load.app** to **Applications**. Open it from there and look for a fan or chip in the menu bar. Both editions keep the same settings and launch with boost off.
 
-**Upgrading or switching editions?** Stop any active boost first and confirm all fans say **Automatic** in Thermals. Choose **Gear → Quit GPU Coordinator**, replace the application in Applications, then open the new copy.
+**Upgrading or switching editions?** Stop any active boost first and confirm all fans say **Automatic** in Thermals. Quit from the gear menu, replace the application in Applications, then open the new copy.
 
 ## The menu bar
 
@@ -43,7 +45,7 @@ The gear opens a **Settings page** in the panel. While the panel is open, the me
 
 We wanted to ask a local language model a question while a long render was running on the same Mac Studio. Both workloads fit comfortably in unified memory. Each ran well on its own. Once the render started, the model could slow to a few tokens a second. Stopping the render every time we needed a reply defeated the point of running both locally.
 
-Our first prototype let the renderer pause between batches of GPU work while the model was generating. Putting that pause in the worker meant we could leave saved workflows alone. We then split the responsibility so other apps could join in. Each worker knows **where it can safely pause**. GPU Coordinator watches demand and tells each worker **how much to yield**.
+Our first prototype let the renderer pause between batches of GPU work while the model was generating. Putting that pause in the worker meant we could leave saved workflows alone. We then split the responsibility so other apps could join in. Each worker knows **where it can safely pause**. Hot Load watches demand and tells each worker **how much to yield**.
 
 ## How it works
 
@@ -79,7 +81,7 @@ Select **CPU** or **GPU** above the rows. Each set of sliders totals 100%. Start
 For a CPU batch job, choose **Add app**, give the job a name, select **CPU → ••• → Copy CPU launch command**, paste into Terminal, append the executable and arguments after the two dashes, then run it. Example for a workload named “Encode” with Python 3 installed
 
 ~~~sh
-python3 -B "/Applications/GPU Coordinator.app/Contents/Resources/Adapters/gpucoord.py" --cpu encode -- /usr/bin/gzip -c input.dat > output.gz
+python3 -B "/Applications/Hot Load.app/Contents/Resources/Adapters/gpucoord.py" --cpu encode -- /usr/bin/gzip -c input.dat > output.gz
 ~~~
 
 The launcher samples its direct child's CPU time, releases its reservation after about 350 ms of inactivity and uses short stop/resume cycles while limited. It leaves subprocesses alone. Use this only for single-process, CPU-bound tools. Pausing a process also pauses its UI, locks and GPU submissions. For mixed workloads, use the [Python or Swift batch API](Docs/Protocol.md#cpu-workers) at safe checkpoints. See [recovery and limitations](SECURITY.md).
@@ -141,10 +143,10 @@ With Xcode command line tools installed, run these commands from the repository 
 
 ```sh
 ./build.sh
-open "build/GPU Coordinator.app"
+open "build/Hot Load.app"
 ```
 
-See [build and verification instructions](Docs/Verification.md#build-and-inspect-locally) for the optional edition. Only one coordinator can own a settings directory. For headless operation, quit the menu app and run `"build/GPU Coordinator.app/Contents/MacOS/GPUCoordinator" --serve`. The [user guide](Guide.txt) covers workload settings and the local relay.
+See [build and verification instructions](Docs/Verification.md#build-and-inspect-locally) for the optional edition. Only one coordinator can own a settings directory. For headless operation, quit the menu app and run `"build/Hot Load.app/Contents/MacOS/GPUCoordinator" --serve`. The [user guide](Guide.txt) covers workload settings and the local relay.
 
 ## Integrations
 
@@ -187,11 +189,11 @@ python3 Tools/benchmark.py /path/to/llama-server /path/to/test.gguf
 
 [Kirv](https://github.com/Crux-One/kirv) and [cpulimit](https://github.com/opsengine/cpulimit) use process stop/resume for CPU control. We used the same operating-system mechanism in an independently written, opt-in launcher. It limits one child started for that job and adds a separate recovery process. Our default integration reuses the worker protocol for both resources.
 
-[GridCore](https://github.com/w512/GridCore) schedules requests around llama.cpp. GPU Coordinator works across cooperating engines and can change targets during a running job. It requires a safe yield point in the worker. [MacFanControl](https://github.com/raminsharifi/MacFanControl) focuses on fan control. GPU Coordinator can reduce submitted work even on a fanless Mac. Neither changing a fan curve nor observing a busy server gives the coordinator control over arbitrary Metal jobs.
+[GridCore](https://github.com/w512/GridCore) schedules requests around llama.cpp. Hot Load works across cooperating engines and can change targets during a running job. It requires a safe yield point in the worker. [MacFanControl](https://github.com/raminsharifi/MacFanControl) focuses on fan control. Hot Load can reduce submitted work even on a fanless Mac. Neither changing a fan curve nor observing a busy server gives the coordinator control over arbitrary Metal jobs.
 
-## Help improve GPU Coordinator
+## Help improve Hot Load
 
-You can help even if you don’t write Swift. [Report a workload pair](https://github.com/dgruhin-hrizn/GPU-Coordinator/issues/new/choose) with the interactive speed and background progress you saw with pacing off and on. Please use generic workload descriptions and omit prompts, files, credentials and private machine details.
+You can help even if you don’t write Swift. [Report a workload pair](https://github.com/dgruhin-hrizn/Hot-Load/issues/new/choose) with the interactive speed and background progress you saw with pacing off and on. Please use generic workload descriptions and omit prompts, files, credentials and private machine details.
 
 If you maintain an engine, start by signaling when a request is active. If you also control its GPU submission loop, the [Python, Swift, C++ and Rust examples](Docs/Protocol.md#client-examples) show where to yield. The [contributor guide](CONTRIBUTING.md) includes a model-free test, a map of the code and specific experiments that would help improve the scheduler.
 
@@ -201,6 +203,6 @@ Run `./test.sh` with Python 3.10+, Swift and clang++. The Rust test runs when Ca
 
 A fresh install uses local SDK signals. Adding a server enables loopback checks. Scanning other library entries is optional. An upgrade keeps existing observers. The oMLX observer can read a local API key. The optional relay sees request bodies and authentication headers in memory. Only use trusted ports and software on this Mac.
 
-[Privacy, data retention and removal](PRIVACY.md) · [Report a vulnerability privately](https://github.com/dgruhin-hrizn/GPU-Coordinator/security/advisories/new) · [Build and release checks](Docs/Verification.md) · [Changes](CHANGELOG.md)
+[Privacy, data retention and removal](PRIVACY.md) · [Report a vulnerability privately](https://github.com/dgruhin-hrizn/Hot-Load/security/advisories/new) · [Build and release checks](Docs/Verification.md) · [Changes](CHANGELOG.md)
 
 [MIT license](LICENSE). Third-party engines, the separate plugin and model files retain their own licenses.

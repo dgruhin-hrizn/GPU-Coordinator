@@ -9,7 +9,7 @@ import re
 from pathlib import Path
 
 parser = argparse.ArgumentParser(description=__doc__)
-parser.add_argument("app", type=Path, nargs="?", default=Path("build/GPU Coordinator.app"))
+parser.add_argument("app", type=Path, nargs="?", default=Path("build/Hot Load.app"))
 parser.add_argument("--with-fan-boost", action="store_true")
 parser.add_argument("--developer-id", help="Expected Developer ID Application leaf SHA-1 fingerprint")
 parser.add_argument("--notarized", action="store_true", help="Require stapled ticket and Gatekeeper approval")

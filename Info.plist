@@ -3,9 +3,10 @@
 <plist version="1.0"><dict>
 <key>CFBundleExecutable</key><string>GPUCoordinator</string>
 <key>CFBundleIdentifier</key><string>local.gpucoordinator.app</string>
-<key>CFBundleName</key><string>GPU Coordinator</string>
-<key>CFBundleShortVersionString</key><string>0.4.1</string>
-<key>CFBundleVersion</key><string>11</string>
+<key>CFBundleName</key><string>Hot Load</string>
+<key>CFBundleShortVersionString</key><string>0.4.2</string>
+<key>CFBundleVersion</key><string>12</string>
+<key>CFBundleDisplayName</key><string>Hot Load</string>
 <key>CFBundleIconFile</key><string>AppIcon</string>
 <key>CFBundlePackageType</key><string>APPL</string>
 <key>LSMinimumSystemVersion</key><string>14.0</string>

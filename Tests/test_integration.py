@@ -18,7 +18,7 @@ from gpucoord import Client
 from relay import Relay
 from lms_watch import busy
 
-BINARY = PROJECT / "build/GPU Coordinator.app/Contents/MacOS/GPUCoordinator"
+BINARY = PROJECT / "build/Hot Load.app/Contents/MacOS/GPUCoordinator"
 
 
 class Fixture(BaseHTTPRequestHandler):

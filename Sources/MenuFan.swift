@@ -47,7 +47,7 @@ struct Rotor {
             return true
         }
         result.isTemplate = true
-        result.accessibilityDescription = "GPU Coordinator"
+        result.accessibilityDescription = "Hot Load"
         return result
     }
 }
@@ -56,7 +56,7 @@ struct Rotor {
 // independently of the sampling interval and the scheduler's heartbeat.
 final class MenuFan {
     private let images = (0..<Rotor.frames).map(Rotor.image)
-    private let chip = NSImage(systemSymbolName:"cpu",accessibilityDescription:"GPU Coordinator")
+    private let chip = NSImage(systemSymbolName:"cpu",accessibilityDescription:"Hot Load")
     private weak var button: NSStatusBarButton?
     private var rotor = Rotor()
     private var timer: Timer?

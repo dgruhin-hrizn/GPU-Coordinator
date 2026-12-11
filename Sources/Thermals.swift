@@ -251,7 +251,7 @@ enum MenuReadout: String, CaseIterable {
     }
 
     static func details(_ snapshot: Snapshot) -> String {
-        var lines = ["GPU Coordinator"]
+        var lines = ["Hot Load"]
         if let load = snapshot.load { lines.append("GPU load \(load)%") }
         if let status = snapshot.cooling {
             let h = status.hardware

@@ -40,7 +40,7 @@ mkdir -p "$out"
 # Start from an empty bundle. Never carry a helper or stale resource into a release.
 stage=$(mktemp -d "$out/build.XXXXXXXX")
 trap 'rm -r -- "$stage"' EXIT
-app="$stage/GPU Coordinator.app"
+app="$stage/Hot Load.app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources/Adapters"
 cp Info.plist "$app/Contents/Info.plist"
 mkdir -p "$stage/AppIcon.iconset"
@@ -61,6 +61,6 @@ fi
 swiftc "${flags[@]}" Sources/*.swift -o "$app/Contents/MacOS/GPUCoordinator"
 sign_component local.gpucoordinator.app "$app"
 codesign --verify --deep --strict "$app"
-dest="$out/GPU Coordinator.app"
+dest="$out/Hot Load.app"
 if [[ -e "$dest" || -L "$dest" ]]; then mv "$dest" "$stage/previous.app"; fi
 mv "$app" "$dest"

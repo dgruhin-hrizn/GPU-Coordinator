@@ -5,7 +5,7 @@ cd "$(dirname "$0")/.."
 version=$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' Info.plist)
 [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ && "$1" == "v$version" ]]
 test -z "$(git status --porcelain)"
-prefix="GPU-Coordinator-$version"
+prefix="Hot-Load-$version"
 out="$PWD/build/release"
 mkdir -p build
 mkdir "$out"

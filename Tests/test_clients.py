@@ -14,7 +14,7 @@ sys.path.insert(0, str(PROJECT / 'Adapters'))
 from gpucoord import Client
 import omlx_adapter
 
-BINARY = PROJECT / "build/GPU Coordinator.app/Contents/MacOS/GPUCoordinator"
+BINARY = PROJECT / "build/Hot Load.app/Contents/MacOS/GPUCoordinator"
 
 
 class Tests(unittest.TestCase):

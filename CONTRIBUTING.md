@@ -1,4 +1,4 @@
-# Contributing to GPU Coordinator
+# Contributing to Hot Load
 
 A useful change keeps interactive work responsive while the background job continues to make progress. Measure both. A faster reply that silently stalls another job is a regression worth reporting.
 
@@ -6,7 +6,7 @@ Security or privacy concerns belong in a [private report](SECURITY.md). Use synt
 
 ## Share a result or report a problem
 
-[Open an issue](https://github.com/dgruhin-hrizn/GPU-Coordinator/issues/new/choose) with a short reproduction. A small public or synthetic workload is ideal. Include what you expected, what happened and whether you could reproduce it.
+[Open an issue](https://github.com/dgruhin-hrizn/Hot-Load/issues/new/choose) with a short reproduction. A small public or synthetic workload is ideal. Include what you expected, what happened and whether you could reproduce it.
 
 | Include | Example of the detail that helps |
 | --- | --- |
@@ -89,4 +89,4 @@ These are open questions. A small reproducible test is a useful contribution on 
 
 ## Send a pull request
 
-Create a branch in your fork, keep the change focused and [open a pull request against main](https://github.com/dgruhin-hrizn/GPU-Coordinator/compare). Describe the problem, the behavior before and after, and how you tested it. For an integration, list the versions tested, how to turn it off and any unsupported paths. Distinguish fixture tests from actual engine runs. Documentation fixes and anonymized benchmark reports are welcome.
+Create a branch in your fork, keep the change focused and [open a pull request against main](https://github.com/dgruhin-hrizn/Hot-Load/compare). Describe the problem, the behavior before and after, and how you tested it. For an integration, list the versions tested, how to turn it off and any unsupported paths. Distinguish fixture tests from actual engine runs. Documentation fixes and anonymized benchmark reports are welcome.

@@ -4,7 +4,7 @@ body:
   - type: markdown
     attributes:
       value: |
-        This form is public. [Disclose vulnerabilities privately](https://github.com/dgruhin-hrizn/GPU-Coordinator/security/advisories/new).
+        This form is public. [Disclose vulnerabilities privately](https://github.com/dgruhin-hrizn/Hot-Load/security/advisories/new).
         Omit logs, screenshots with identifying details, policy files, prompts, paths, usernames, keys and device identifiers.
   - type: input
     id: versions

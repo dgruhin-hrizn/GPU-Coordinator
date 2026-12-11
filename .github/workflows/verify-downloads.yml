@@ -23,11 +23,11 @@ jobs:
           test "$GITHUB_REF" = "refs/tags/$tag"
           dir="$RUNNER_TEMP/downloads"
           mkdir "$dir"
-          gh release download "$tag" -R "$GITHUB_REPOSITORY" -D "$dir" -p "GPU-Coordinator-$version-*"
+          gh release download "$tag" -R "$GITHUB_REPOSITORY" -D "$dir" -p "Hot-Load-$version-*"
           for file in "$dir"/*-source.zip "$dir"/*-SHA256SUMS.txt; do
             gh attestation verify "$file" -R "$GITHUB_REPOSITORY" \
               --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/release.yml" \
               --source-ref "refs/tags/$tag" --source-digest "$GITHUB_SHA" --deny-self-hosted-runners
           done
-          (cd "$dir" && shasum -a 256 -c "GPU-Coordinator-$version-SHA256SUMS.txt")
+          (cd "$dir" && shasum -a 256 -c "Hot-Load-$version-SHA256SUMS.txt")
           ./Tools/verify_release.sh "$dir"

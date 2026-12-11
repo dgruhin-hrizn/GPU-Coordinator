@@ -48,7 +48,7 @@ final class AppDelegate:NSObject, NSApplicationDelegate, NSPopoverDelegate {
             if !preview { menuFan = MenuFan(button) }
             button.imagePosition = .imageLeading
             button.font = .monospacedDigitSystemFont(ofSize:12,weight:.medium)
-            button.toolTip = "GPU Coordinator"
+            button.toolTip = "Hot Load"
         }
         if preview {
             controller.engine.offline = true

@@ -2,13 +2,13 @@
 
 ## Report a vulnerability privately
 
-Use [GitHub private vulnerability reporting](https://github.com/dgruhin-hrizn/GPU-Coordinator/security/advisories/new). Include the affected version or commit, standard or fan-enabled build, relevant macOS version, impact and a minimal reproduction using synthetic data. Give maintainers a chance to investigate privately. Do not include credentials, full logs, private workflows, prompts or real model inputs. If a credential was exposed, revoke or rotate it at the source.
+Use [GitHub private vulnerability reporting](https://github.com/dgruhin-hrizn/Hot-Load/security/advisories/new). Include the affected version or commit, standard or fan-enabled build, relevant macOS version, impact and a minimal reproduction using synthetic data. Give maintainers a chance to investigate privately. Do not include credentials, full logs, private workflows, prompts or real model inputs. If a credential was exposed, revoke or rotate it at the source.
 
 Security fixes target the latest release and main. Older versions do not have separate maintenance branches. Reports about the experimental helper, local observers, file protocol, relay, SDKs, release workflows and packaging are in scope. Report vulnerabilities in other applications directly to their maintainers.
 
 ## Before running a download
 
-- Get the app from [this repository's Releases](https://github.com/dgruhin-hrizn/GPU-Coordinator/releases). [Verify provenance and checksums](Docs/Verification.md) or build from reviewed source. For a release marked Developer ID signed, verify both the named publisher and the notarization ticket before launching it. Local builds and older 0.3.0 downloads use ad hoc signatures by default. Leave Gatekeeper and SIP enabled.
+- Get the app from [this repository's Releases](https://github.com/dgruhin-hrizn/Hot-Load/releases). [Verify provenance and checksums](Docs/Verification.md) or build from reviewed source. For a release marked Developer ID signed, verify both the named publisher and the notarization ticket before launching it. Local builds and older 0.3.0 downloads use ad hoc signatures by default. Leave Gatekeeper and SIP enabled.
 - **The standard app has no fan writer or elevation flow.** Stop if a standard download asks for administrator access. The separate Fan Boost edition requests authorization only after you start and confirm a session. A fixed hold has no session timer. Its RPM is fixed at launch and checked against every fan’s limits. Temperature curves expire after 30 minutes. Both modes require a continuing heartbeat and attempt to release control on Stop, sleep, disconnect, invalid telemetry or serious thermal pressure. Never start the app, a relay or an adapter with sudo.
 - The app is unsandboxed. There is no independent security audit. AI assistance was used substantially in development, including implementation, documentation and tests. Review the relevant source before trusting a local credential or building the optional privileged component.
 

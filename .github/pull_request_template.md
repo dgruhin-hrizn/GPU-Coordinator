@@ -8,4 +8,4 @@ Describe the tested macOS, chip family, versions and results. Separate real work
 - [ ] I described any change to data access, permissions, network destinations or recovery behavior.
 - [ ] I documented limits, test coverage and how to disable any new integration.
 
-For vulnerabilities, use [private reporting](https://github.com/dgruhin-hrizn/GPU-Coordinator/security/advisories/new).
+For vulnerabilities, use [private reporting](https://github.com/dgruhin-hrizn/Hot-Load/security/advisories/new).
