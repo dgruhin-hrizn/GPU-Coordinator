@@ -1,6 +1,6 @@
 # Privacy and permissions
 
-GPU Coordinator 0.3.0 · December 10, 2026
+GPU Coordinator 0.3.1 · December 10, 2026
 
 **No account, analytics, ads, crash uploader, cloud backend or automatic updater.** The coordinator has no service that receives your data. A fresh installation uses local files and hardware readings. It makes no HTTP probes until you choose an integration or explicitly check the engine library. An upgrade keeps previously configured observers. The app runs as a normal, unsandboxed macOS process.
 
@@ -24,7 +24,7 @@ GPU Coordinator 0.3.0 · December 10, 2026
 
 The coordinator creates `~/Library/Application Support/GPU Coordinator` with owner-only access. `policy.json` holds your settings, workload labels, IDs, ports and optional bundle identifiers, thermal preferences and curves. `state.json` is replaced with the latest status, targets, GPU readings and rates. Lock files, the most recent rate or pulse for an ID, and an optional user-supplied `adapters.json` can remain after quit. Expiration stops scheduling effects, not storage. There is no history database. The coordinator does not save API keys, server-returned model lists, prompts or generated output. Names you type may themselves identify private work.
 
-The public app requires no administrator, Accessibility, Screen Recording or Full Disk Access grant. The separate [fan-enabled source build](Docs/Thermals.md) can request administrator authorization for a single temporary helper session. A private Unix socket and staged helper are normally removed on exit. No password is collected by the app. No background service or login item is installed.
+Neither edition requires Accessibility, Screen Recording or Full Disk Access. The standard edition has no administrator prompt. Only the [Fan Boost edition](Docs/Thermals.md) can request administrator authorization, after you choose Start and confirm one temporary session. A private Unix socket and staged helper are normally removed on exit. No password is collected by the app. No background service or login item is installed.
 
 ## Stop and remove
 
@@ -32,4 +32,4 @@ The public app requires no administrator, Accessibility, Screen Recording or Ful
 2. Quit from the gear menu. Remove any login item you added and move the application to the Trash.
 3. In Finder, use **Go → Go to Folder** and enter `~/Library/Application Support/GPU Coordinator`. After all clients have stopped, trash that folder to erase settings and signals. Empty the Trash if appropriate. Independently managed backups, operating system records, pasteboards and third-party engine data have their own retention.
 
-The project uses GitHub for source, releases and support. Visiting GitHub or posting information there is subject to [GitHub's privacy statement](https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement). Public issues are public. Share only invented examples and redacted numbers. [Report security or privacy problems privately](https://github.com/dgruhin-hrizn/GPU-Coordinator/security/advisories/new).
+macOS can contact Apple to validate a downloaded app’s signature and notarization. The project uses GitHub for source, releases and support. Visiting GitHub or posting information there is subject to [GitHub's privacy statement](https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement). Public issues are public. Share only invented examples and redacted numbers. [Report security or privacy problems privately](https://github.com/dgruhin-hrizn/GPU-Coordinator/security/advisories/new).

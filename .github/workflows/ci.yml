@@ -26,5 +26,5 @@ jobs:
       - name: Compile the optional build without starting its helper
         run: |
           ./build.sh --with-fan-boost
-          codesign --verify --strict --deep "build/boost/GPU Coordinator.app"
+          python3 Tools/check_bundle.py --with-fan-boost "build/boost/GPU Coordinator.app"
           python3 Tools/check_bundle.py

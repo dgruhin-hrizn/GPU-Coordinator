@@ -82,9 +82,9 @@ final class BoostSession: ObservableObject {
         guard !running, !simulation, let bundle = Bundle.main.executableURL else { return }
         let dialog = NSAlert()
         dialog.messageText = "Allow a 30-minute fan boost?"
-        dialog.informativeText = "This experimental helper needs administrator access. It temporarily takes manual control to raise fan speed. Close other fan utilities first. Stop Boost or quit to return to automatic. A forced helper termination or hardware error can prevent handback."
-        dialog.addButton(withTitle:"Continue")
-        dialog.addButton(withTitle:"Cancel")
+        dialog.informativeText = "This experimental helper takes temporary manual control to raise fan speed. Physical writes have only been simulated. Close other fan utilities first. Stop boost requests automatic mode. A forced quit or hardware error can prevent handback. Continue to request administrator access."
+        dialog.addButton(withTitle:"Continue").keyEquivalent = ""
+        dialog.addButton(withTitle:"Cancel").keyEquivalent = "\r"
         guard dialog.runModal() == .alertFirstButtonReturn else { return }
         let dir = "/private/tmp/gpucoord-" + UUID().uuidString
         guard mkdir(dir,0o700) == 0 else { status = "Cannot create private session"; return }

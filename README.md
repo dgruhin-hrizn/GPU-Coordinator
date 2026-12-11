@@ -10,7 +10,16 @@ GPU Coordinator is a macOS menu bar app that helps local AI workloads share an A
 
 > **Before you install**
 >
-> At least one workload needs a pacing adapter. The standard app has no administrator prompt, fan writer, analytics or cloud service. It is ad hoc signed and has no Apple Developer ID signature or notarization. You can [review and build it locally](Docs/Verification.md#build-and-inspect-locally). Development used substantial AI assistance. There has been no independent security audit.
+> At least one workload needs a pacing adapter. Version 0.3.1 comes in two editions, both Developer ID signed by **HORIZN INC** and notarized by Apple. Neither has analytics or a cloud backend. You can [review and build it locally](Docs/Verification.md#build-and-inspect-locally). Development used substantial AI assistance. There has been no independent security audit.
+
+## Choose one download
+
+| [Release 0.3.1](https://github.com/dgruhin-hrizn/GPU-Coordinator/releases/tag/v0.3.1) | What it includes |
+| --- | --- |
+| [Standard for Apple Silicon](https://github.com/dgruhin-hrizn/GPU-Coordinator/releases/download/v0.3.1/GPU-Coordinator-0.3.1-macOS-arm64.zip) | Recommended. Workload priorities, adaptive pacing, temperatures and fan RPM. No privileged helper or administrator prompt. |
+| [Fan Boost for Apple Silicon](https://github.com/dgruhin-hrizn/GPU-Coordinator/releases/download/v0.3.1/GPU-Coordinator-0.3.1-Fan-Boost-macOS-arm64.zip) | All standard features plus experimental, opt-in fan curves. Requires administrator approval only when starting boost. **Actual fan writes have only been simulated.** [Read the safety limits first](Docs/Thermals.md#experimental-fan-boost). |
+
+Quit any running copy before replacing it. Both editions use the same app name and settings. Opening either app leaves fan control with macOS. [Check the publisher and download integrity](Docs/Verification.md).
 
 ## Why we built it
 
@@ -62,7 +71,7 @@ No kernel extension or remote account is required. Only one coordinator can own 
 
 Open **Thermals** to see macOS thermal pressure, fan RPM and the average and hottest available GPU temperatures. **Monitor** is the default. **Auto** reduces cooperating workloads when the system reports serious or critical thermal pressure, including on fanless Macs. **Quiet**, **Sustained** and **Custom** can also react to temperature. Hardware readings vary by model. GPU average is calculated across valid channels.
 
-The standard release leaves the fans with macOS. An experimental [source-only fan build](Docs/Thermals.md#experimental-fan-boost) adds a separate, administrator-authorized session with a 30-minute limit and automatic handback attempts. **Physical writes are unverified.** Read the [compatibility, simulated tests and failure guidance](Docs/Thermals.md) before considering it.
+The standard release leaves the fans with macOS. The [Fan Boost edition](Docs/Thermals.md#experimental-fan-boost) adds an administrator-authorized session with a 30-minute limit and automatic handback attempts. **Physical writes are unverified.** Read the [compatibility, simulated tests and failure guidance](Docs/Thermals.md) before considering it.
 
 ## Integrations
 

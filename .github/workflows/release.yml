@@ -16,20 +16,19 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Check the tag and package the standard build
+      - name: Package tagged source and the signed download checksums
         run: |
           test "$(uname -m)" = arm64
-          swiftc --version
           ./Tools/package.sh "$GITHUB_REF_NAME"
-      - name: Attest both archives
+      - name: Attest the source archive and checksum manifest
         uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         with:
-          subject-path: 'build/release/*.zip'
+          subject-path: 'build/release/*'
           create-storage-record: false
-      - name: Save archives for manual release
+      - name: Save source and manifest for manual release
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: standard-release
+          name: source-and-manifest
           path: build/release/
           if-no-files-found: error
           retention-days: 14

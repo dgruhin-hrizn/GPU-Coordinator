@@ -1,17 +1,37 @@
-# Check a release before running it
+# Verify GPU Coordinator 0.3.1
 
-For 0.3.0 and later, use the two named ZIP files attached to a [GitHub release](https://github.com/dgruhin-hrizn/GPU-Coordinator/releases). GitHub also adds generic source links with different archive contents. Keep the two named files and their SHA256SUMS file together in an empty directory.
+Get one app from [the 0.3.1 release](https://github.com/dgruhin-hrizn/GPU-Coordinator/releases/tag/v0.3.1). Both apps are signed by **HORIZN INC**, Team ID `K5K2SPTZVV`, and notarized by Apple. Both contain an app named GPU Coordinator. Choose Standard unless you specifically want to try [experimental fan control](Thermals.md).
 
-## Verify the origin
+## Check the publisher on your Mac
 
-The [tag workflow](../.github/workflows/release.yml) builds the standard app on a GitHub-hosted Apple Silicon runner and requests a GitHub build provenance attestation for both ZIPs. Use a current [GitHub CLI](https://cli.github.com/) to verify the exact repo, workflow and tag. The CLI may require GitHub authentication. The app itself does not.
+Extract the ZIP in Finder. In Terminal, switch to the folder containing the extracted app and run these commands before opening it.
+
+```sh
+app="GPU Coordinator.app"
+codesign --verify --deep --strict --verbose=2 "$app"
+codesign -dv --verbose=4 "$app"
+spctl --assess --type execute --verbose=4 "$app"
+ls -1 "$app/Contents/MacOS"
+```
+
+Look for `Developer ID Application: HORIZN INC (K5K2SPTZVV)`, an accepted Gatekeeper assessment and `source=Notarized Developer ID`. Standard contains only `GPUCoordinator` in that directory. Fan Boost includes `GPUFanBoost` as well. If you have Xcode command line tools, `xcrun stapler validate "GPU Coordinator.app"` also checks the attached ticket. Neither edition should ask for administrator access at launch. Do not bypass Gatekeeper or remove quarantine.
+
+Apple notarization is a software distribution check. It does not establish that hardware fan control has been tested or that your model is supported. [Report discrepancies privately](https://github.com/dgruhin-hrizn/GPU-Coordinator/security/advisories/new).
+
+## Check the archives and source
+
+The app ZIPs are signed builds packaged outside GitHub. The [tagged checksums](SignedDownloads.sha256) pin those exact ZIPs. Compare the output of `shasum -a 256` on your ZIP with its entry. A matching hash alone cannot verify publisher identity.
+
+The [tag workflow](../.github/workflows/release.yml) packages the tagged **source** and a **checksum manifest** containing both app hashes and the source hash. GitHub attests those two files. The workflow does not have the Apple signing key or build the signed binaries. The [post-release job](../.github/workflows/verify-downloads.yml) downloads the published apps to a GitHub-hosted Mac and checks them without launching either one.
+
+For all files, use an empty directory and a current authenticated [GitHub CLI](https://cli.github.com/). The coordinator itself requires no GitHub account.
 
 ```sh
 set -e
 repo=dgruhin-hrizn/GPU-Coordinator
-v=0.3.0
+v=0.3.1
 gh release download "v$v" --repo "$repo" --pattern "GPU-Coordinator-$v-*"
-for file in "GPU-Coordinator-$v-macOS-arm64.zip" "GPU-Coordinator-$v-source.zip"; do
+for file in "GPU-Coordinator-$v-source.zip" "GPU-Coordinator-$v-SHA256SUMS.txt"; do
   gh attestation verify "$file" --repo "$repo" \
     --signer-workflow "$repo/.github/workflows/release.yml" \
     --source-ref "refs/tags/v$v" --deny-self-hosted-runners
@@ -19,36 +39,28 @@ done
 shasum -a 256 -c "GPU-Coordinator-$v-SHA256SUMS.txt"
 ```
 
-If you used a browser, skip `gh release download`. Both attestations must verify and both checksums should say OK. The checksum alone detects damaged or different files. Anyone who can substitute both archives and their checksum list could produce matching hashes. An attestation adds the builder and source identity. It does not audit the code or certify Apple approval.
-
-## Inspect the bundle
-
-From the same directory after successful verification, run these checks before opening the app.
-
-```sh
-ditto -x -k GPU-Coordinator-0.3.0-macOS-arm64.zip .
-codesign --verify --deep --strict --verbose=2 "GPU Coordinator.app"
-codesign -dv --verbose=4 "GPU Coordinator.app"
-ls -1 "GPU Coordinator.app/Contents/MacOS"
-```
-
-Expect an **ad hoc** signature and one executable, `GPUCoordinator`. The public app is **not signed with Apple Developer ID or notarized**. It includes no privileged helper. Do not bypass Gatekeeper, remove quarantine or grant administrator access. If blocked, inspect and build the source locally. If a verification fails, stop and [report discrepancies privately](https://github.com/dgruhin-hrizn/GPU-Coordinator/security/advisories/new).
+Expect two verified attestations and three matching checksums. Use the named ZIP files. GitHub's generic source links have different archive contents. [Version 0.3.0](https://github.com/dgruhin-hrizn/GPU-Coordinator/blob/v0.3.0/Docs/Verification.md) used a different process with an ad hoc app signature.
 
 ## Build and inspect locally
 
-On an Apple Silicon Mac with macOS 14+ and Xcode command line tools, start from the verified source ZIP or the [tagged source](https://github.com/dgruhin-hrizn/GPU-Coordinator/tree/v0.3.0). Review [build.sh](../build.sh) and [Tools/Icon.swift](../Tools/Icon.swift) before executing build scripts.
+On Apple Silicon with macOS 14 or later, extract the verified source ZIP. Review [build.sh](../build.sh), [the icon generator](../Tools/Icon.swift) and the checks before executing them. With Xcode command line tools and Python 3, run the following from the extracted source folder.
 
 ```sh
-ditto -x -k GPU-Coordinator-0.3.0-source.zip .
-cd GPU-Coordinator-0.3.0
 ./build.sh
 python3 Tools/check_bundle.py
 ```
 
-The standard Swift app builds with Apple tools and frameworks. It has no package download step. The bundled optional Python scripts use the standard library for coordination. Engine integrations use their respective engines. The separate Rust SDK resolves dependencies from its [lockfile](../Adapters/Rust/Cargo.lock) when tested with Cargo.
+To check the two official downloads saved in the parent folder against the same source, run `./Tools/verify_release.sh ..`. It verifies file hashes before extraction, then checks the resource inventory, executable identifiers, architecture, signing certificate, hardened runtime, secure timestamps, notarization tickets and Gatekeeper. Fan Boost also has a pinned digest for its nested helper.
 
-The [inventory check](../Tools/check_bundle.py) compares the packaged resources with the checkout, rejects symlinks and unexpected files, checks for elevation-related strings and verifies the architecture and signature. To check the previously extracted release instead, pass `"../GPU Coordinator.app"` as the argument. Local builds can differ due to SDK, compiler and signing differences. No bit-for-bit reproducibility claim is made.
+Local builds default to ad hoc signatures. Build the separate fan variant with `./build.sh --with-fan-boost`. No third-party package download is needed for the app. The separate Rust SDK uses its [lockfile](../Adapters/Rust/Cargo.lock) when tested with Cargo. Toolchain differences and signature timestamps can change binaries. There is no bit-for-bit reproducibility claim.
 
-## Release process
+## Maintainer signing process
 
-Maintainers review the diff and [tests](../.github/workflows/ci.yml), tag the reviewed commit, then download and independently verify the two archives from the tag run before publishing. The packaging workflow cannot publish a release. It has read access to the checkout and permissions for identity and attestations. Pull request tests have read-only repository permissions and no deployment secrets. Review [security boundaries](../SECURITY.md) and [data handling](../PRIVACY.md) before enabling optional integrations.
+Use a trusted local signing Mac and a reviewed checkout. Never commit a private key, password or notarization profile. Pass the public SHA-1 fingerprint from `security find-identity -v -p codesigning` as the certificate selector. The build requires an installed Developer ID Application identity and fails if it is missing.
+
+```sh
+./build.sh --developer-id "$IDENTITY"
+./build.sh --developer-id "$IDENTITY" --with-fan-boost
+```
+
+The signed apps are in `build/signed/standard` and `build/signed/boost`. The helper is signed first. Re-signing it afterward invalidates its digest. Sign the app bundle last. Submit each archived app using Apple's [notarization tools](https://developer.apple.com/documentation/security/notarizing-macos-software-before-distribution). After both are accepted, staple and validate each ticket, re-archive, extract and check again. Record the two final ZIP digests in `Docs/SignedDownloads.sha256` before tagging. Use the verified source and manifest from the tag job when publishing. If the certificate rotates, update the public fingerprint in [the verification script](../Tools/verify_release.sh) and document the change.

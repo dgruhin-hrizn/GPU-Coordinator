@@ -2,9 +2,9 @@
 
 Open **Thermals** under the GPU graph. On a fresh install or an upgrade from 0.2, **Monitor** shows readings without reducing work. The standard download always leaves fan control with macOS.
 
-<p><img src="thermals.png" width="360" alt="Standard app with a custom workload curve and simulated temperatures"> <img src="fan-boost.png" width="360" alt="Optional source build with the experimental fan controls off"></p>
+<p><img src="thermals.png" width="360" alt="Standard app with a custom workload curve and simulated temperatures"> <img src="fan-boost.png" width="360" alt="Fan Boost edition with the experimental controls off"></p>
 
-*Simulated readings. The right panel exists only in the optional source build.*
+*Simulated readings. The right panel exists only in the Fan Boost edition.*
 
 ## What can work on each Mac
 
@@ -13,7 +13,7 @@ Open **Thermals** under the GPU graph. On a fresh install or an upgrade from 0.2
 | Pressure-based pacing | Apple Silicon, macOS 14 or later and a cooperating worker | Unknown pressure alone causes no additional reduction. Apple's own thermal management continues. |
 | GPU temperatures | Readable, plausible GPU channels from AppleSMC | Temperature curves fall back to pressure. No CPU temperature is substituted. |
 | Fan RPM | All reported fans provide plausible readings | The app shows unavailable or no fans. Fanless Macs still support workload pacing. |
-| Experimental boost | Separate source build, valid temperatures, compatible per-fan mode and target keys, all fans automatic and macOS authorization | Disabled or refused. Readable RPM does not guarantee writable controls. |
+| Experimental boost | Fan Boost edition, valid temperatures, compatible per-fan mode and target keys, all fans automatic and macOS authorization | Disabled or refused. Readable RPM does not guarantee writable controls. |
 
 The design uses capabilities across the M series. Read-only telemetry was checked on an M5 Ultra Mac Studio with 168 usable GPU channels and two fans. Other chip families and macOS releases may expose different keys or none. **No physical fan writes were tested.** Fan control and fault recovery were exercised with simulated devices. These profiles express workload preferences, not Apple temperature limits or safety ratings.
 
@@ -39,7 +39,9 @@ The lower of the two scales wins. Reductions start immediately. Recovery waits t
 
 ## Experimental fan boost
 
-**Only build this variant if you have reviewed the privileged code and accept the risk of manual fan control.** No helper ships in the standard app. A separate build keeps the two bundles apart. Quit the standard app before opening the other one.
+**Manual fan control is experimental. No physical writes have been verified.** Start with the standard edition if you only need workload pacing. Check [the privileged code and its limitations](../SECURITY.md) before granting access.
+
+Choose the **Fan Boost** ZIP on the [release page](https://github.com/dgruhin-hrizn/GPU-Coordinator/releases/tag/v0.3.1) and [verify the download](Verification.md). Quit the standard app and replace it with the Fan Boost edition. Both have the same name and share settings. The standard app has no privileged helper. To compile the optional edition yourself, run
 
 ```sh
 ./build.sh --with-fan-boost

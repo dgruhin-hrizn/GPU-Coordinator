@@ -1,4 +1,4 @@
-GPU Coordinator for Apple Silicon   /   0.3.0
+GPU Coordinator for Apple Silicon   /   0.3.1
 
 START HERE
 
@@ -26,7 +26,7 @@ THERMALS
 
 Monitor is the default. It displays macOS thermal pressure, fan speeds and GPU temperatures when available. GPU average is computed across valid readings. Auto reduces cooperating work under serious or critical pressure. Quiet, Sustained and Custom can also react to temperature. A scale of 80% changes a 50% worker target to 40%. Protected workers are exempt unless you include them. Off disables thermal pacing.
 
-The standard app has no fan writer. A separate experimental source build adds Fan boost. It requires administrator authorization for one session up to 30 minutes. Leave other fan controllers closed. Off in the scheduler does not end an authorized boost. Choose Stop boost and verify automatic mode before quitting. Forced helper termination or a firmware error can prevent handback. Stop heavy work and restart the Mac if you cannot verify automatic control. Physical writes have not been validated.
+The standard app has no fan writer. The optional Fan Boost edition includes a separate helper. In that edition, open Thermals and select Fan boost to set your curve. It stays off until you choose Start 30-minute boost. It requires administrator authorization for one session up to 30 minutes. Leave other fan controllers closed. Off in the scheduler does not end an authorized boost. Choose Stop boost and verify automatic mode before quitting. Forced helper termination or a firmware error can prevent handback. Stop heavy work and restart the Mac if you cannot verify automatic control. Physical writes have not been validated.
 
 ADD A WORKLOAD
 

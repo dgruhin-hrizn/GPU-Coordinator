@@ -1,14 +1,26 @@
 #!/bin/bash
+# Run only on a clean checkout of the release tag. Signing credentials stay off CI.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 version=$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' Info.plist)
 [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ && "$1" == "v$version" ]]
 test -z "$(git status --porcelain)"
-./build.sh
-python3 Tools/check_bundle.py
 prefix="GPU-Coordinator-$version"
 out="$PWD/build/release"
+mkdir -p build
 mkdir "$out"
+python3 - "$prefix" <<'PY'
+from pathlib import Path
+import re
+import sys
+prefix = sys.argv[1]
+rows = Path("Docs/SignedDownloads.sha256").read_text().splitlines()
+expected = {prefix + name for name in ("-Fan-Boost-macOS-arm64.zip", "-macOS-arm64.zip")}
+if len(rows) != 2 or not all(re.fullmatch(r"[0-9a-f]{64}  [a-zA-Z0-9.-]+", line) for line in rows):
+    sys.exit("Expected two signed archive digests")
+if {line[66:] for line in rows} != expected:
+    sys.exit("Signed archive names or version mismatch")
+PY
 git archive --format=zip --prefix="$prefix/" -o "$out/$prefix-source.zip" HEAD
-ditto -c -k --norsrc --noextattr --noqtn --keepParent "build/GPU Coordinator.app" "$out/$prefix-macOS-arm64.zip"
-(cd "$out" && shasum -a 256 "$prefix-macOS-arm64.zip" "$prefix-source.zip" > "$prefix-SHA256SUMS.txt")
+cp Docs/SignedDownloads.sha256 "$out/$prefix-SHA256SUMS.txt"
+(cd "$out" && shasum -a 256 "$prefix-source.zip" >> "$prefix-SHA256SUMS.txt")

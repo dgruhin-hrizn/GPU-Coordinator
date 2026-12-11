@@ -4,3 +4,13 @@ target/
 __pycache__/
 *.pyc
 .swiftpm/
+
+# Keep local distribution identities and Apple credentials out of source control.
+*.p12
+*.pfx
+*.p8
+*.key
+*.keychain
+*.keychain-db
+*.mobileprovision
+.env

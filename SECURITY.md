@@ -8,8 +8,8 @@ Security fixes target the latest release and main. Older versions do not have se
 
 ## Before running a download
 
-- Get the app from [this repository's Releases](https://github.com/dgruhin-hrizn/GPU-Coordinator/releases). [Verify provenance and checksums](Docs/Verification.md) or build from reviewed source. An ad hoc signature provides an integrity check. There is no Apple Developer ID signature or notarization. Leave Gatekeeper and SIP enabled.
-- **The standard 0.3.0 app has no fan writer or elevation flow.** Stop if a standard download asks for administrator access. Never start the app, a relay or an adapter with sudo.
+- Get the app from [this repository's Releases](https://github.com/dgruhin-hrizn/GPU-Coordinator/releases). [Verify provenance and checksums](Docs/Verification.md) or build from reviewed source. For a release marked Developer ID signed, verify both the named publisher and the notarization ticket before launching it. Local builds and older 0.3.0 downloads use ad hoc signatures by default. Leave Gatekeeper and SIP enabled.
+- **The standard app has no fan writer or elevation flow.** Stop if a standard download asks for administrator access. The separate Fan Boost edition requests authorization only after you start and confirm a session. Never start the app, a relay or an adapter with sudo.
 - The app is unsandboxed. There is no independent security audit. AI assistance was used substantially in development, including implementation, documentation and tests. Review the relevant source before trusting a local credential or building the optional privileged component.
 
 ## Trust boundaries for reviewers
@@ -20,6 +20,6 @@ Security fixes target the latest release and main. Older versions do not have se
 | Local HTTP | [Discovery](Sources/Discovery.swift), [keyed probe](Sources/Engine.swift), [relay](Adapters/relay.py) | No remote host setting or followed redirects. Any local process that occupies a trusted port may receive data. Browser checks do not authenticate native clients. Use SDK signals on untrusted hosts. |
 | Optional integrations | [Adapters](Adapters), [compatibility](Docs/Adapters.md) | Wrappers run inside your engine or its environment. Source patchers change an explicitly selected checkout. Inspect changes before compiling. |
 | Experimental fan build | [Consent and staging](Sources/BoostSession.swift), [helper entry](Helper/main.swift), [watchdog](Helper/Session.swift), [limits](Sources/FanControl.swift), [hardware I/O](Sources/Sensors.swift) | The helper is privileged. Its local checksum checks the staged file against the built app. It cannot establish trust in a replaced app. A crash, forced termination, stalled device or rejected write can prevent automatic handback. See [recovery](Docs/Thermals.md#stop-and-recover). |
-| Releases | [Build](build.sh), [CI](.github/workflows/ci.yml), [packaging](.github/workflows/release.yml) | A checksum served beside an archive cannot establish its origin on its own. A GitHub attestation identifies a workflow and source revision. Neither certifies code safety. |
+| Releases | [Build](build.sh), [CI](.github/workflows/ci.yml), [packaging](.github/workflows/release.yml) | A checksum served beside an archive cannot establish its origin on its own. A GitHub attestation identifies the workflow and source revision of the listed artifacts. A Developer ID signature identifies the publisher. None of these checks certifies hardware safety. |
 
 Read [Privacy and permissions](PRIVACY.md) for network destinations, local retention and removal. Keep optional integrations disabled until you trust the processes they talk to.

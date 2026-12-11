@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.3.1 · December 10, 2026
+
+- Added two Developer ID signed and Apple-notarized downloads for Apple Silicon. Standard contains no privileged helper. Fan Boost includes optional fan curves and keeps manual control off at launch.
+- Made Cancel the default in the fan authorization dialog and added a warning about simulation-only testing.
+- Signed the helper before embedding its digest in the app. Release checks verify the publisher, secure timestamps, hardened runtime, helper digest, stapled tickets and Gatekeeper acceptance.
+- Added signed download hashes to the tagged source. GitHub attests the source archive and the release checksum manifest. The signing key stays outside GitHub.
+
 ## 0.3.0 · December 10, 2026
 
 - Added a read-only thermal dashboard, calculated GPU average, hottest channel, fan RPM and optional workload pacing profiles. Monitor is the default. Existing scheduling preferences are retained.

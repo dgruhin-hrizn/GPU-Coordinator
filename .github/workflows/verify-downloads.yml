@@ -1,0 +1,33 @@
+name: Verify published Mac apps
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+permissions:
+  contents: read
+  attestations: read
+jobs:
+  verify:
+    runs-on: macos-15
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Verify app digests, publisher, hardened runtime, tickets and Gatekeeper
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' Info.plist)
+          tag="v$version"
+          test "$GITHUB_REF" = "refs/tags/$tag"
+          dir="$RUNNER_TEMP/downloads"
+          mkdir "$dir"
+          gh release download "$tag" -R "$GITHUB_REPOSITORY" -D "$dir" -p "GPU-Coordinator-$version-*"
+          for file in "$dir"/*-source.zip "$dir"/*-SHA256SUMS.txt; do
+            gh attestation verify "$file" -R "$GITHUB_REPOSITORY" \
+              --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/release.yml" \
+              --source-ref "refs/tags/$tag" --source-digest "$GITHUB_SHA" --deny-self-hosted-runners
+          done
+          (cd "$dir" && shasum -a 256 -c "GPU-Coordinator-$version-SHA256SUMS.txt")
+          ./Tools/verify_release.sh "$dir"
