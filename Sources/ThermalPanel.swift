@@ -179,12 +179,12 @@ struct ThermalPanel: View {
     var policy:ThermalPolicy { model.thermal }
     var fan:BoostSettings { model.fanSettings }
     var body: some View {
-        VStack(alignment:.leading,spacing:13) {
+        VStack(alignment:.leading,spacing:model.fanTab && fan.showCurve && fan.preset == .custom ? 8 : 13) {
             ThermalReadings(hw:hw,pressure:status.pressure)
             #if ENABLE_FAN_BOOST
             HStack(spacing:0) {
                 tab("Workload pacing","speedometer",false)
-                tab("Fan boost","fanblades",true)
+                tab("Fan control","fanblades",true)
             }
             if model.fanTab { fans } else { pacing }
             #else
@@ -204,7 +204,7 @@ struct ThermalPanel: View {
                 Rectangle().fill(selected ? mint : Color.white.opacity(0.12)).frame(height:2)
             }.frame(maxWidth:.infinity).contentShape(Rectangle())
         }.buttonStyle(.plain).accessibilityAddTraits(selected ? .isSelected : [])
-            .help(fan ? "Choose a fan curve and start a temporary session with administrator approval. Viewing this tab makes no fan changes." :
+            .help(fan ? "Set a fixed RPM or use a temperature curve. Opening this page never changes fan control." :
                 "Choose how temperature or macOS pressure affects cooperating workers. This tab does not start or stop fan control.")
     }
     func caption(_ text:String) -> some View {
@@ -270,59 +270,151 @@ struct ThermalPanel: View {
         #endif
     }
     #if ENABLE_FAN_BOOST
+    private var fixed: Bool { boost.running ? boost.fixedRPM != nil : !fan.showCurve }
+    private var entry: String { model.rpmDraft ?? fan.fixedRPM.map(String.init) ?? "" }
+    private var parsed: Int? { BoostSettings.parseRPM(entry,in:hw.commonRPM) }
+    private var dirty: Bool { parsed != fan.fixedRPM || model.rpmDraft != nil }
+    private func saveRPM() {
+        guard !boost.running, let rpm = parsed else { return }
+        var saved = fan
+        saved.fixedRPM = rpm
+        saved.showCurve = false
+        model.update { $0.boost = saved }
+        if model.fanSettings.fixedRPM == rpm { model.rpmDraft = nil }
+    }
+    private func start() {
+        if !fixed { boost.start(); return }
+        guard let rpm = parsed else { return }
+        if dirty { saveRPM() }
+        guard model.fanSettings.fixedRPM == rpm else { return }
+        boost.start(rpm:rpm)
+    }
     var blocked: String? {
         if hw.fanCount == 0 { return "No controllable fans detected." }
         if hw.channels == 0 || hw.fans.isEmpty { return "Waiting for valid temperature and fan readings." }
         if ![Pressure.nominal,.fair].contains(status.pressure) { return "Unavailable at the current thermal pressure." }
-        if !hw.canBoost { return "Both automatic mode and supported controls are required." }
+        if !hw.canBoost { return "Check automatic mode and fan support." }
+        if fixed && hw.commonRPM == nil { return "No shared RPM range is available." }
+        if fixed && parsed == nil { return entry.isEmpty ? "Enter a target RPM" : "Enter a whole number in range" }
         return nil
     }
     func action(_ text:String,_ color:Color) -> some View {
         Text(text).font(.system(size:12,weight:.semibold)).foregroundColor(Color(white:0.07))
-            .frame(width:110,height:31).background(RoundedRectangle(cornerRadius:8).fill(color))
+            .frame(width:118,height:31).background(RoundedRectangle(cornerRadius:8).fill(color))
             .contentShape(Rectangle())
     }
     var boostControls: some View {
         let normalStop = boost.status == "Fan boost off" || boost.status == "Off · returned to macOS"
-        let message = normalStop ? blocked ?? boost.status : boost.status
-        let neutral = message == "Fan boost off" || message == "Off · returned to macOS"
+        let message = normalStop ? blocked ?? "macOS in control" : boost.status
+        let neutral = normalStop && (blocked == nil || (entry.isEmpty && hw.canBoost))
         return HStack(spacing:10) {
             VStack(alignment:.leading,spacing:4) {
                 Text(message).foregroundColor(boost.running ? mint : neutral ? .primary : .orange)
                     .font(.system(size:12,weight:.semibold)).monospacedDigit()
                     .lineLimit(2).minimumScaleFactor(0.92).help(message)
                 if !boost.running && neutral {
-                    Text("30 min · Admin approval required").font(.system(size:11)).foregroundColor(muted)
+                    Text(fixed ? "Until stopped · Admin approval" : "30 min · Admin approval").font(.system(size:11)).foregroundColor(muted)
                 }
             }.frame(maxWidth:.infinity,alignment:.leading)
             if boost.running {
-                Button { boost.stop() } label: { action("Stop boost",.orange) }
+                Button { boost.stop() } label: { action(fixed ? "Stop hold" : "Stop curve",.orange) }
                     .buttonStyle(.plain)
                     .help("Request automatic control now. Check the Control column for every fan before quitting.")
             } else {
-                Button { boost.start() } label: { action("Start boost…",mint) }
+                Button { start() } label: { action(fixed ? (dirty && parsed != nil ? "Save & start…" : "Start hold…") : "Start curve…",mint) }
                     .buttonStyle(.plain).disabled(blocked != nil).opacity(blocked == nil ? 1 : 0.5)
-                    .help(blocked ?? "Close other fan controllers first. Confirm and authorize up to 30 minutes. Boost waits until the curve asks for a higher speed.")
+                    .help(blocked ?? (fixed ? "After approval, raise each fan to this RPM until stopped. Faster fans stay under macOS control." : "Authorize a 30-minute curve. Fans speed up only when the curve requests more cooling."))
             }
         }.frame(height:42).padding(.vertical,7).padding(.horizontal,12)
             .background(RoundedRectangle(cornerRadius:11).fill(.white.opacity(0.065)))
     }
-    @ViewBuilder var fans: some View {
+    @ViewBuilder var fixedEditor: some View {
+        VStack(alignment:.leading,spacing:10) {
+            HStack {
+                Text("Target for all fans").font(.system(size:13,weight:.semibold))
+                Spacer()
+                if let range = hw.commonRPM {
+                    Text("\(String(range.lowerBound))–\(String(range.upperBound)) RPM").foregroundColor(muted)
+                        .font(.system(size:12)).monospacedDigit()
+                }
+            }
+            HStack(spacing:10) {
+                TextField("Enter RPM",text:Binding(get:{ entry },set:{ model.rpmDraft = $0 }))
+                    .textFieldStyle(.roundedBorder).font(.system(size:20,weight:.medium,design:.rounded))
+                    .monospacedDigit().frame(width:138)
+                    .accessibilityLabel("Target RPM").onSubmit { saveRPM() }
+                    .help("Type a whole number in the range shared by all fans. Return saves it without starting a hold.")
+                Text("RPM").foregroundColor(muted)
+                Spacer()
+                Button(dirty || fan.fixedRPM == nil ? "Save" : "Saved") { saveRPM() }
+                    .disabled(parsed == nil || !dirty)
+                    .help("Remember this number on this Mac. Start hold separately to request fan control.")
+            }.disabled(boost.running)
+            Group {
+            if boost.running {
+                caption("Stop the hold before editing. Measured RPM can vary slightly around the target.")
+            } else if let rpm = parsed {
+                let high = zip(hw.fans,hw.fanTargets ?? []).filter { max($0,$1) >= rpm }.count
+                caption(high == hw.fans.count ?
+                    "Already at or above this target. The hold waits for speeds to fall. It never slows a fan." :
+                    high > 0 ? "Only slower fans will speed up. Faster fans stay with macOS." :
+                    dirty ? "Save keeps this number. Save & start also requests fan control." :
+                    "Saved on this Mac. Start hold to apply \(String(rpm)) RPM to the fans.")
+            } else {
+                caption("Choose a speed within the range above. Save remembers the number without changing the fans.")
+            }
+            }.frame(height:34,alignment:.topLeading)
+        }.padding(14).background(RoundedRectangle(cornerRadius:12).fill(.white.opacity(0.055)))
+    }
+    var curveSummary: String {
+        guard let degrees = hw.temperature(policy.source) else { return "Waiting for GPU temperature." }
+        let percent = boost.running ? boost.requested : fan.percent(temperature:degrees,sustained:false)
+        let targets = hw.curveTargets(percent)
+        guard percent > 0 else { return "Below the start temperature. macOS keeps control." }
+        guard !targets.isEmpty else { return "Fan targets are unavailable." }
+        let value = Set(targets).count == 1 ? String(targets[0]) : targets.map(String.init).joined(separator:" / ")
+        let label = boost.running ? "Request" : "Preview"
+        let need = targets.indices.contains { targets[$0] > max(hw.fans[$0],hw.target($0) ?? 0)+35 }
+        if boost.running { return "\(label) · \(value) RPM. Live speeds are shown above." }
+        return "\(label) · \(value) RPM. " + (need ? "Start curve to raise fan speed." : "Current cooling already meets this request.")
+    }
+    @ViewBuilder var curveEditor: some View {
         ProfilePicker(label:"Fan profile",selection:model.fanField(\.preset))
         let c = fan.points
         plot("Fan speed · % of range",40,c.2,c.0,c.1)
         if fan.preset == .custom {
-            VStack(spacing:7) {
-                field("Begin boost",model.fanField(\.start),45...min(85,fan.full-5),"°C","Choose the temperature where an authorized session can start raising fan targets.")
-                field("Reach peak",model.fanField(\.full),(fan.start+5)...95,"°C","The requested speed rises up to this temperature. It must be at least 5°C above the start.")
-                field("Peak boost",model.fanField(\.peak),60...100,"%","Choose how far between each fan’s minimum and maximum RPM the curve can go. Boost never requests a slowdown.")
+            VStack(spacing:4) {
+                field("Begin boost",model.fanField(\.start),45...min(85,fan.full-5),"°C","When to begin requesting higher fan speeds.")
+                field("Reach peak",model.fanField(\.full),(fan.start+5)...95,"°C","The requested speed increases until this temperature.")
+                field("Peak boost",model.fanField(\.peak),60...100,"%","The maximum share of each fan’s range between its minimum and maximum RPM.")
             }
         }
         Toggle("Start 5°C earlier after 5 s at ≥80% GPU load",isOn:model.fanField(\.anticipate))
-            .font(.system(size:12))
-            .help("After five seconds at or above 80% GPU load, lower the start temperature by 5°C. The peak stays the same.")
+            .font(.system(size:12)).help("The preview uses the current temperature. Active curves smooth temperature changes and can start earlier under sustained load.")
+        Text(curveSummary).font(.system(size:12)).foregroundColor(muted).monospacedDigit()
+            .lineLimit(2,reservesSpace:true).frame(maxWidth:.infinity,alignment:.leading)
+    }
+    @ViewBuilder var fans: some View {
+        HStack(spacing:4) {
+            ForEach([false,true],id:\.self) { curve in
+                Button { model.fanField(\.showCurve).wrappedValue = curve } label: {
+                    Text(curve ? "Temperature curve" : "Fixed RPM").font(.system(size:12,weight:.semibold))
+                        .frame(maxWidth:.infinity,minHeight:26)
+                        .background(RoundedRectangle(cornerRadius:6).fill(.white.opacity(fixed != curve ? 0.16 : 0)))
+                        .contentShape(Rectangle())
+                }.buttonStyle(.plain).accessibilityAddTraits(fixed != curve ? .isSelected : [])
+                    .help(curve ? "Choose how fan speed rises with GPU temperature for up to 30 minutes." :
+                          "Type one RPM for every fan. A hold runs until stopped or a safety condition ends it.")
+            }
+        }.padding(3).background(RoundedRectangle(cornerRadius:8).fill(.white.opacity(0.065)))
+            .disabled(boost.running)
+        if fixed { fixedEditor } else { curveEditor }
         boostControls
-        caption("Experimental. Boost runs independently of pacing. Stop boost to return control to macOS, then check for Automatic above.")
+        if fixed {
+            caption("Experimental. Stop, quit, sleep or a safety check ends a hold. Check that each fan returns to Automatic. Saved speeds never start on their own.")
+        } else {
+            caption("Experimental. Only raises speed. Stop curve returns control to macOS. Check for Automatic above.")
+        }
     }
     #endif
 }

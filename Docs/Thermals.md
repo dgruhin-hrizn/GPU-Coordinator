@@ -1,10 +1,10 @@
 # Thermals on Apple Silicon
 
-Open **Thermals** under the GPU graph. On a fresh install or an upgrade from 0.2, **Monitor** shows readings without reducing work. The standard download always leaves fan control with macOS.
+Open **Thermals** under the GPU graph. The gear opens a separate Settings page. The menu bar stays still until the panel closes, while live sensors and pacing continue. On a fresh install or an upgrade from 0.2, **Monitor** shows readings without reducing work. The standard download always leaves fan control with macOS.
 
 <p><img src="thermals.png" width="360" alt="Standard app with a custom workload curve and simulated temperatures"> <img src="fan-boost.png" width="360" alt="Fan Boost edition with the experimental controls off"></p>
 
-*Simulated readings. The right panel exists only in the Fan Boost edition.*
+*Simulated readings. The Fan control tab is available only in the Fan Boost edition.*
 
 ## What can work on each Mac
 
@@ -51,18 +51,32 @@ The lower of the two scales wins. Reductions start immediately. Recovery waits t
 
 **Manual fan control is experimental.** Hardware testing covers one Mac Studio. Start with the standard edition if you only need workload pacing. Check [the privileged code and its limitations](../SECURITY.md) before granting access.
 
-Choose the **Fan Boost** ZIP on the [release page](https://github.com/dgruhin-hrizn/GPU-Coordinator/releases/tag/v0.3.3) and [verify the download](Verification.md). Quit the standard app and replace it with the Fan Boost edition. Both have the same name and share settings. The standard app has no privileged helper. To compile the optional edition yourself, run
+Choose the **Fan Boost** ZIP on the [release page](https://github.com/dgruhin-hrizn/GPU-Coordinator/releases/tag/v0.3.4) and [verify the download](Verification.md). Quit the standard app and replace it with the Fan Boost edition. Both have the same name and share settings. The standard app has no privileged helper. To compile the optional edition yourself, run
 
 ```sh
 ./build.sh --with-fan-boost
 open "build/boost/GPU Coordinator.app"
 ```
 
-1. Close other fan utilities and confirm the fans are in automatic mode. Leave boost off if there is any doubt.
-2. Under **Thermals → Fan boost**, choose Early (55–78°C), Balanced (65–85°C), Late (75–90°C) or Custom. The curve starts at 40% of the interval between each fan's reported minimum and maximum RPM. Custom can cap the peak. The optional load setting advances the start by 5°C after five seconds at or above 80% utilization. The temperature filter rises faster than it falls.
-3. **Start boost** requests up to 30 minutes of fan control. It asks for confirmation and macOS administrator authorization. Sessions do not restart automatically. Changing a profile alone cannot authorize writes. **Off** in the scheduling panel does not stop an authorized boost.
+Close other fan utilities, open **Thermals → Fan control** and check all fans are in automatic mode. Leave manual control off if in doubt.
 
-The [app](../Sources/BoostSession.swift) stages a temporary copy in a root-only directory, checks its SHA-256 against a digest embedded at build time and runs it with a clean environment. The [helper](../Helper/main.swift) connects to a private Unix socket. Both peers check user IDs. The app sends only a percentage, automatic or stop. The [guard](../Sources/FanControl.swift) checks the fan count, limits, existing mode, target and readback. It requests increases only. A falling curve can release the fans back to macOS. There is no firmware override, arbitrary key writer, persistent privileged service or password storage.
+### Fixed RPM
+
+<img src="fixed-rpm.png" width="365" alt="Fixed RPM input, supported range, Save and Start hold">
+
+Enter a whole RPM value within the intersection of all reported fan ranges. Use **Save** or Return to remember it without starting a session. **Start hold…** asks for confirmation and administrator approval. **Save & start…** combines those actions. To change an active target, stop first and verify automatic mode. Settings keep only the number and view preference. No authorization or running state is saved.
+
+The helper checks each fan’s own limits again. It writes the requested RPM only when that would raise both the measured speed and target. A faster fan stays automatic and may join the hold later. Speed can vary around the target. A fixed hold has no curve expiration. Keep the app running and use **Stop hold** to end it.
+
+### Temperature curve
+
+Choose **Early** (55–78°C), **Balanced** (65–85°C), **Late** (75–90°C) or **Custom**. The start speed uses 40% of the interval between each fan’s minimum and maximum. Custom can limit the peak. Early load response advances the start by 5°C after five seconds at or above 80% GPU load.
+
+The preview estimates the target at the current reading. Click **Start curve…** to authorize up to 30 minutes. Active curves filter temperature and respond to sustained load, so live requests can differ from the preview. Below the threshold, during cooldown or when sufficient cooling is already available, the session may wait without changes. A falling curve can release fans early. **Stop curve** ends the session.
+
+### Session boundaries
+
+The [app](../Sources/BoostSession.swift) stages a temporary copy in a root-only directory, checks its SHA-256 against a digest embedded at build time and runs it with a clean environment. The [helper](../Helper/main.swift) connects to one private Unix socket. Both peers check user IDs. A fixed session receives a single integer target at launch and accepts only heartbeat or stop messages. A curve session accepts bounded percentages, automatic or stop. The [guard](../Sources/FanControl.swift) checks fan count, limits, existing mode, target and readback. There is no firmware override, arbitrary key writer, persistent privileged service or password storage. Scheduling **Off** leaves an active fan session running.
 
 ## Hardware test
 
@@ -75,11 +89,11 @@ Two short sessions used an instrumented build of the revised helper on one dual-
 
 The controller reported manual mode before it exposed the updated target. Version 0.3.1 could give up on the first stale reading. The revised helper checks readings for up to 450 ms without repeating a boost write. If it cannot confirm the change, it attempts to restore automatic mode. Measured speeds take time to settle after the target changes.
 
-These tests exercised the helper directly. They do not validate the entire menu flow, sustained sessions, forced helper termination or other Macs. [Simulated tests](../Tests/ThermalTests.swift) cover additional failure cases.
+These tests exercised the original percentage-based helper directly. The new fixed RPM path has simulated coverage only, including exact target requests, refusal to slow faster fans, and handback on Stop, missed heartbeat, invalid commands and thermal pressure. They do not validate the entire menu flow, sustained sessions, forced helper termination or other Macs. [Simulated tests](../Tests/ThermalTests.swift) cover additional failure cases.
 
 ## Stop and recover
 
-Choose **Stop boost** and check for the return-to-macOS confirmation. The [watchdog](../Helper/Session.swift) also attempts to restore automatic mode on app disconnect, a four-second heartbeat timeout, expiration, lost valid telemetry, serious or critical pressure or a failed write. The app requests a stop before sleep and on normal quit. A lost reply is not confirmation of handback.
+Choose **Stop hold** or **Stop curve** and check for the return-to-macOS confirmation. The [watchdog](../Helper/Session.swift) also attempts to restore automatic mode on app disconnect, a four-second heartbeat timeout, curve expiration, lost valid telemetry, serious or critical pressure or a failed write. The app requests a stop before sleep and on normal quit. A lost reply is not confirmation of handback.
 
 If the helper is killed, the driver hangs or firmware refuses the reset, automatic handback can fail. Stop heavy work, quit other fan controllers and restart the Mac if you cannot verify automatic operation. Do not restart boost. If abnormal fan behavior continues, stop using the feature and contact Apple support. Never disable SIP or use arbitrary SMC writes to force support.
 

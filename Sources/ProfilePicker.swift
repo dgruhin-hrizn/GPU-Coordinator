@@ -11,7 +11,7 @@ extension Mode: GuidedChoice {
         case .auto: return "Start here. Active apps share idle capacity. A single cooperating app gets its full budget."
         case .adaptive: return "Set a token goal in an app’s ••• menu. With live rate data, the coordinator adjusts priorities to help it meet the goal."
         case .fixed: return "Keep each active worker at its assigned share, even when other apps are idle."
-        case .off: return "Release workload limits and keep monitoring. Use Stop boost separately to end a fan session."
+        case .off: return "Release workload limits and keep monitoring. Use Stop hold or Stop curve separately to end a fan session."
         }
     }
 }
@@ -30,8 +30,8 @@ extension FanPreset: GuidedChoice {
     var instruction: String {
         let range = BoostSettings(preset:self).points
         switch self {
-        case .custom: return "Choose the start temperature, peak temperature and maximum share of each fan’s RPM range. Start boost separately."
-        default: return "The curve starts at \(range.0)°C and reaches peak speed at \(range.1)°C. Choosing a profile alone does not start the fans."
+        case .custom: return "Choose the start temperature, peak temperature and maximum share of each fan’s RPM range. Choose Start curve to apply it."
+        default: return "The curve starts at \(range.0)°C and reaches peak speed at \(range.1)°C. Choose Start curve to apply it."
         }
     }
 }

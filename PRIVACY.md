@@ -1,6 +1,6 @@
 # Privacy and permissions
 
-GPU Coordinator 0.3.3 · December 10, 2026
+GPU Coordinator 0.3.4 · December 10, 2026
 
 **No account, analytics, ads, crash uploader, cloud backend or automatic updater.** The coordinator has no service that receives your data. A fresh installation uses local files and hardware readings. It makes no HTTP probes until you choose an integration or explicitly check the engine library. An upgrade keeps previously configured observers. The app runs as a normal, unsandboxed macOS process.
 
@@ -9,7 +9,7 @@ GPU Coordinator 0.3.3 · December 10, 2026
 | Feature | Data the coordinator can see | Destination and control |
 | --- | --- | --- |
 | Scheduling | IDs, labels, weights, recent activity, throughput and requested duty cycles | Files shared with other processes under your macOS account. Remove a row to stop scheduling that ID. |
-| Hardware | System GPU utilization, thermal pressure, GPU temperature channels, fan speeds, RPM targets and available modes | Read locally via macOS and IOKit. The latest summary goes into the state file. The one-minute load graph lives in memory. |
+| Hardware | System GPU utilization, thermal pressure, GPU temperature channels, fan speeds, minimum and maximum RPM, targets and available modes | Read locally via macOS and IOKit. The latest summary goes into the state file. The one-minute load graph lives in memory. |
 | App focus or launch | Frontmost bundle identifier and whether selected applications are running | Enabled by adding an app with this trigger. Remove its row to stop. No screen or keystroke capture. |
 | Engine checks | Status, metrics, versions and sometimes model lists in the HTTP response | HTTP GET to 127.0.0.1 on the configured port. Remove the entry to stop. The optional library switch checks additional [registry](Registry/engines.json) entries until you close the library or popover. |
 | oMLX observation | Port and API key from `~/.omlx/settings.json`, activity response including model metadata and rates | After opting in, the configured key goes as a bearer token to `127.0.0.1` on the configured port at `/admin/api/activity`. Choose **Stop observing oMLX** to stop polling. Use SDK signals to avoid granting key access. |
@@ -24,14 +24,14 @@ GPU Coordinator 0.3.3 · December 10, 2026
 
 macOS preferences store the menu bar display and animation choices under `menuReadout` and `animateMenuFan`. No sensor history is stored there.
 
-The coordinator creates `~/Library/Application Support/GPU Coordinator` with owner-only access. `policy.json` holds your settings, workload labels, IDs, ports and optional bundle identifiers, thermal preferences and curves. `state.json` is replaced with the latest status, targets, GPU readings and rates. Lock files, the most recent rate or pulse for an ID, and an optional user-supplied `adapters.json` can remain after quit. Expiration stops scheduling effects, not storage. There is no history database. The coordinator does not save API keys, server-returned model lists, prompts or generated output. Names you type may themselves identify private work.
+The coordinator creates `~/Library/Application Support/GPU Coordinator` with owner-only access. `policy.json` holds your settings, workload labels, IDs, ports and optional bundle identifiers, thermal preferences, a saved RPM and curves. Saving a speed never stores administrator authorization. `state.json` is replaced with the latest status, targets, GPU readings and rates. Lock files, the most recent rate or pulse for an ID, and an optional user-supplied `adapters.json` can remain after quit. Expiration stops scheduling effects, not storage. There is no history database. The coordinator does not save API keys, server-returned model lists, prompts or generated output. Names you type may themselves identify private work.
 
-Neither edition requires Accessibility, Screen Recording or Full Disk Access. The standard edition has no administrator prompt. Only the [Fan Boost edition](Docs/Thermals.md) can request administrator authorization, after you choose Start and confirm one temporary session. A private Unix socket and staged helper are normally removed on exit. No password is collected by the app. No background service or login item is installed.
+Neither edition requires Accessibility, Screen Recording or Full Disk Access. The standard edition has no administrator prompt. Only the [Fan Boost edition](Docs/Thermals.md) can request administrator authorization, after you choose Start hold, Save & start or Start curve and confirm the session. A fixed hold can continue until stopped. Curves end within 30 minutes. A private Unix socket and staged helper are normally removed on exit. No password is collected by the app. No background service or login item is installed.
 
 ## Stop and remove
 
 1. If using the experimental build, stop boost and verify automatic fan mode first. Stop any relays, restore original client URLs and remove optional hooks or wrappers you installed separately. A separate plugin may have its own fallback policy.
-2. Quit from the gear menu. Remove any login item you added and move the application to the Trash.
+2. Quit from the Settings page under the gear. Remove any login item you added and move the application to the Trash.
 3. To remove the display preference after quitting, run `defaults delete local.gpucoordinator.app menuReadout` in Terminal if you changed it. Use `defaults delete local.gpucoordinator.app animateMenuFan` for the animation preference.
 4. In Finder, use **Go → Go to Folder** and enter `~/Library/Application Support/GPU Coordinator`. After all clients have stopped, trash that folder to erase settings and signals. Empty the Trash if appropriate. Independently managed backups, operating system records, pasteboards and third-party engine data have their own retention.
 

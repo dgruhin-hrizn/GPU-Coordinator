@@ -19,6 +19,8 @@ final class Controller: ObservableObject {
         didSet { engine.discovery.scanning = scanLibrary && catalog }
     }
     @Published var thermalOpen = false
+    @Published var settingsOpen = false
+    @Published var rpmDraft: String?
     @Published var readout = MenuReadout(rawValue:UserDefaults.standard.string(forKey:"menuReadout") ?? "") ?? .combined {
         didSet {
             if !CommandLine.arguments.contains("--preview") {
@@ -233,54 +235,31 @@ struct Panel: View {
     var body: some View {
         VStack(spacing:0) {
             HStack(spacing:9) {
-                if model.thermalOpen {
-                    Button { model.thermalOpen = false } label: {
+                if model.thermalOpen || model.settingsOpen {
+                    Button {
+                        if model.settingsOpen { model.settingsOpen = false }
+                        else { model.thermalOpen = false }
+                    } label: {
                         Image(systemName:"chevron.left").font(.system(size:13,weight:.bold))
                             .frame(width:26,height:26).background(Circle().fill(.white.opacity(0.09)))
-                    }.buttonStyle(.plain).accessibilityLabel("Back to priorities").keyboardShortcut(.cancelAction)
-                    .help("Return to priorities. Changes are already saved. A running boost continues.")
-                    Text("Thermals").font(.system(size:18,weight:.semibold))
+                    }.buttonStyle(.plain).accessibilityLabel("Back").keyboardShortcut(.cancelAction)
+                    .help("Return to the previous page. An active fan session continues.")
+                    Text(model.settingsOpen ? "Settings" : "Thermals").font(.system(size:18,weight:.semibold))
                 } else {
                     Image(systemName:"cpu").font(.system(size:19,weight:.medium)).foregroundColor(mint)
                     Text("GPU Coordinator").font(.system(size:17,weight:.semibold))
                 }
                 Spacer()
-                Menu {
-                    Menu("Menu bar") {
-                        Picker("Show",selection:$model.readout) {
-                            ForEach(MenuReadout.allCases,id:\.self) { option in
-                                Text(option.rawValue).tag(option)
-                            }
-                        }.pickerStyle(.inline)
-                        Divider()
-                        Toggle("Animate fan",isOn:$model.animateFan)
-                            .disabled(model.readout == .gpu)
-                    }
-                    Divider()
-                    Button("Equal priorities") { model.update { $0.balance() } }
-                    if model.policy.apps.contains(where:{ $0.id == "omlx" }) {
-                        Button("Favor inference · 75%") { model.update { $0.set("omlx",75) } }
-                    }
-                    if model.policy.apps.contains(where:{ $0.id == "comfyui" }) {
-                        Button("Favor rendering · 75%") { model.update { $0.set("comfyui",75) } }
-                    }
-                    Divider()
-                    Button("Show settings folder") { NSWorkspace.shared.open(model.store.root) }
-                    Button("Privacy and permissions") {
-                        if let path = Bundle.main.url(forResource:"PRIVACY",withExtension:"md") {
-                            NSWorkspace.shared.open([path], withApplicationAt:URL(fileURLWithPath:"/System/Applications/TextEdit.app"),configuration:NSWorkspace.OpenConfiguration())
-                        }
-                    }
-                    Button("Open integration guide") {
-                        if let path = Bundle.main.url(forResource:"Guide",withExtension:"txt") { NSWorkspace.shared.open(path) }
-                    }
-                    Divider()
-                    Button("Quit GPU Coordinator") { NSApp.terminate(nil) }.keyboardShortcut("q")
-                } label: { Image(systemName:"gearshape").font(.system(size:15)) }
-                    .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().accessibilityLabel("Settings and presets")
-                    .help("Choose menu bar readings and animation, apply a priority preset or open the integration guide.")
+                if !model.settingsOpen {
+                    Button { model.settingsOpen = true } label: {
+                        Image(systemName:"gearshape").font(.system(size:15)).frame(width:26,height:26)
+                    }.buttonStyle(.plain).accessibilityLabel("Settings and presets")
+                        .help("Choose menu bar readings and animation, apply a priority preset or open the integration guide.")
+                }
             }.padding(.bottom,16)
-            if model.thermalOpen {
+            if model.settingsOpen {
+                SettingsPanel(model:model)
+            } else if model.thermalOpen {
                 ThermalPanel(model:model,boost:model.boost)
             } else if model.catalog {
                 CatalogPanel(model:model)

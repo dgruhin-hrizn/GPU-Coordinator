@@ -9,7 +9,7 @@ Security fixes target the latest release and main. Older versions do not have se
 ## Before running a download
 
 - Get the app from [this repository's Releases](https://github.com/dgruhin-hrizn/GPU-Coordinator/releases). [Verify provenance and checksums](Docs/Verification.md) or build from reviewed source. For a release marked Developer ID signed, verify both the named publisher and the notarization ticket before launching it. Local builds and older 0.3.0 downloads use ad hoc signatures by default. Leave Gatekeeper and SIP enabled.
-- **The standard app has no fan writer or elevation flow.** Stop if a standard download asks for administrator access. The separate Fan Boost edition requests authorization only after you start and confirm a session. Never start the app, a relay or an adapter with sudo.
+- **The standard app has no fan writer or elevation flow.** Stop if a standard download asks for administrator access. The separate Fan Boost edition requests authorization only after you start and confirm a session. A fixed hold has no session timer. Its RPM is fixed at launch and checked against every fan’s limits. Temperature curves expire after 30 minutes. Both modes require a continuing heartbeat and attempt to release control on Stop, sleep, disconnect, invalid telemetry or serious thermal pressure. Never start the app, a relay or an adapter with sudo.
 - The app is unsandboxed. There is no independent security audit. AI assistance was used substantially in development, including implementation, documentation and tests. Review the relevant source before trusting a local credential or building the optional privileged component.
 
 ## Trust boundaries for reviewers

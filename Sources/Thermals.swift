@@ -66,6 +66,19 @@ struct HardwareSample: Equatable, Codable {
     // Keep monitoring useful on systems that expose only the tachometers.
     var fanTargets: [Int]?
     var fanModes: [Int]?
+    var fanMinimums: [Int]?
+    var fanMaximums: [Int]?
+    var commonRPM: ClosedRange<Int>? {
+        guard let minima = fanMinimums, let maxima = fanMaximums,
+              minima.count == fans.count, maxima.count == fans.count,
+              let low = minima.max(), let high = maxima.min(), max(1,low) <= high else { return nil }
+        return max(1,low)...high
+    }
+    func curveTargets(_ percent:Int) -> [Int] {
+        guard let lows = fanMinimums, let highs = fanMaximums,
+              lows.count == fans.count, highs.count == fans.count, (40...100).contains(percent) else { return [] }
+        return zip(lows,highs).map { $0 + ($1-$0)*percent/100 }
+    }
     var fanCount: Int?
     init(temperatures: [Double] = [], fans: [Int] = [], fanCount: Int? = nil) {
         // Some inactive Apple Silicon channels return a fixed 40.0 sentinel.
@@ -126,6 +139,8 @@ final class ThermalMonitor: @unchecked Sendable {
                 if let rows = self.reader?.states() {
                     if !rows.isEmpty && rows.count == current.fans.count {
                         current.canBoost = rows.allSatisfy { $0.mode == 0 }
+                        current.fanMinimums = rows.map(\.low)
+                        current.fanMaximums = rows.map(\.high)
                         current.fanModes = rows.map(\.mode)
                         current.fanTargets = rows.map(\.target)
                     }

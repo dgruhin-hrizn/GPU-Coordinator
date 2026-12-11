@@ -4,9 +4,14 @@ import Darwin
 // No listener and no installation. A fresh administrator authorization launches
 // one session connecting to one private, local socket of the requesting user.
 let args = CommandLine.arguments
-guard args.count == 3, geteuid() == 0, let uid = uid_t(args[1]), uid > 0,
+guard (3...4).contains(args.count), geteuid() == 0, let uid = uid_t(args[1]), uid > 0,
       args[2].range(of:"^/private/tmp/gpucoord-[a-fA-F0-9-]{36}/control\\z",options:.regularExpression) != nil
 else { exit(2) }
+let fixedRPM: Int?
+if args.count == 4 {
+    guard let value = BoostSettings.parseRPM(args[3],in:1...18000) else { exit(2) }
+    fixedRPM = value
+} else { fixedRPM = nil }
 let fd = socket(AF_UNIX,SOCK_STREAM,0)
 guard fd >= 0, BoostLink.endpoint(fd,path:args[2],bindServer:false),
       BoostLink.peer(fd,is:uid) else { exit(3) }
@@ -16,7 +21,7 @@ guard let reader = SensorReader(), let rows = reader.states(), rows.allSatisfy({
     _ = BoostLink.send(BoostReply.refused.rawValue,fd)
     exit(4)
 }
-let reply = serveBoost(fd,device:reader) {
+let reply = serveBoost(fd,device:reader,fixedRPM:fixedRPM) {
     if stopping { return .released }
     switch ProcessInfo.processInfo.thermalState {
     case .nominal, .fair: break

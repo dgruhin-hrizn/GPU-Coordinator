@@ -1,8 +1,12 @@
 # Changelog
 
-## 0.3.3 · December 10, 2026
+## 0.3.4 · December 10, 2026
 
-- Added an original animated menu bar fan. It follows the fastest measured RPM, respects Reduce Motion and can be paused from the gear menu. The animation reuses the existing sensor sample.
+- Added Fixed RPM to the optional Fan Boost edition. Save a target within the shared hardware range, then authorize a hold until stopped. The hold has its own heartbeat and safety exits. It never starts from saved preferences.
+- Separated fixed speeds from timed temperature curves. The curve preview explains what it would request and why speeds can stay unchanged.
+- Replaced the gear flyout with an inline Settings page and kept the menu bar stationary during interaction. The live panel, scheduler and fan watchdog continue to update.
+- Made the delayed-sensor regression test independent of the CI host’s sleep scheduling. Added simulated hold, handback, range and persistence tests.
+- Added an original animated menu bar fan. It follows the fastest measured RPM, respects Reduce Motion and can be paused in Settings. The animation reuses the existing sensor sample.
 - Stabilized menu width and temperature, RPM, target and mode columns. Thermals now separates live readings from fan and pacing profiles, with clearer curve markers and an always-visible Stop button on either Thermals tab during boost.
 - Added hover instructions for priorities, scheduling modes, local engines, temperature sources, curves and boost controls.
 

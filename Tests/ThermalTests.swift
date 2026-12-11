@@ -136,14 +136,48 @@ final class SimulatedFans: FanDevice {
                 last = goal
             }
         }
+        pair.fanMinimums = [1000,1200]
+        pair.fanMaximums = [3625,3600]
+        precondition(pair.commonRPM == 1200...3600 && air.commonRPM == nil)
+        precondition(pair.curveTargets(80) == [3100,3120])
+        precondition(BoostSettings.parseRPM(" 3500 ",in:pair.commonRPM) == 3500)
+        for invalid in ["", "-1", "1.0", "3,500", "1e3", "1199", "3601", "１２３４", "3500;exit"] {
+            precondition(BoostSettings.parseRPM(invalid,in:pair.commonRPM) == nil)
+        }
+        var preset = BoostSettings()
+        preset.fixedRPM = 3500
+        preset.showCurve = false
+        var saved = legacy
+        saved.boost = preset
+        let decoded = try JSONDecoder().decode(Policy.self,from:JSONEncoder().encode(saved))
+        precondition(decoded.valid && decoded.boost?.fixedRPM == 3500 && decoded.boost?.showCurve == false)
+        let direct = SimulatedFans()
+        let fixed = FanGuard(direct)
+        let hold = Int(BoostLink.hold)
+        precondition(!fixed.apply(hold,fixedRPM:3601) && direct.writes == 0)
+        precondition(!fixed.apply(85,fixedRPM:3500) && direct.writes == 0)
+        precondition(fixed.apply(hold,fixedRPM:3500) && direct.targets == [3500,3500])
+        precondition(fixed.apply(hold,fixedRPM:3500) && direct.writes == 4)
+        precondition(fixed.restore() && direct.modes == [0,0])
+        direct.targets = [3550,1400]
+        precondition(fixed.apply(hold,fixedRPM:3500) && direct.targets == [3550,3500] && direct.modes == [0,1])
+        precondition(fixed.restore() && direct.modes == [0,0] && direct.targets[0] == 3550)
+        direct.targets = [3550,3560]
+        precondition(fixed.apply(hold,fixedRPM:3500) && !fixed.controlling)
+        print("PASS fixed RPM input, saved policy, exact requests and faster automatic fans")
+
         let delayed = SimulatedFans()
-        let slow = FanGuard(delayed)
+        // Count simulated sensor samples without depending on host scheduling jitter.
+        var simulatedTime = 0.0
+        let slow = FanGuard(delayed,clock:{ simulatedTime },waitForSample:{ simulatedTime += 0.025 })
         delayed.lagAfterWrite = 6
         precondition(slow.apply(64) && delayed.writes == 4 && delayed.staleReads == 0)
+        precondition(abs(simulatedTime-0.15) < 0.00001)
         precondition(slow.restore() && delayed.modes == [0,0])
         delayed.lagAfterWrite = 100
         precondition(!slow.apply(64) && slow.failure == .targetUnconfirmed)
         precondition(delayed.modes == [0,0] && !slow.controlling)
+        precondition(simulatedTime >= 0.60 && simulatedTime < 0.63)
         print("PASS delayed target reporting, bounded confirmation and rollback without repeated boost writes")
 
         let mock = SimulatedFans()
@@ -186,6 +220,38 @@ final class SimulatedFans: FanDevice {
         precondition(recv(accepted,&received,1,MSG_DONTWAIT) == 1 && received == 80)
         close(local); close(accepted); close(server)
         print("PASS private session socket, peer credentials, local heartbeat")
+
+        for scenario in ["hold-stop","hold-timeout","hold-pressure","hold-invalid"] {
+            var pair:[Int32] = [-1,-1]
+            precondition(socketpair(AF_UNIX,SOCK_STREAM,0,&pair) == 0)
+            let peer = pair[0], worker = pair[1]
+            let fan = SimulatedFans()
+            let complete = DispatchSemaphore(value:0)
+            DispatchQueue.global().async {
+                var ticks = 0
+                _ = serveBoost(worker,device:fan,timeout:1.2,maxAge:0.04,fixedRPM:3500) {
+                    ticks += 1
+                    return ticks > 2 && scenario == "hold-pressure" ? .thermalStop : nil
+                }
+                close(worker)
+                complete.signal()
+            }
+            var response:UInt8 = 0
+            for _ in 0..<2 {
+                precondition(BoostLink.send(BoostLink.hold,peer))
+                precondition(recv(peer,&response,1,0) == 1 && response == BoostReply.active.rawValue)
+                usleep(80_000) // past the curve deadline, well within the heartbeat
+            }
+            if scenario == "hold-stop" { _ = BoostLink.send(BoostLink.stop,peer) }
+            if scenario == "hold-invalid" { _ = BoostLink.send(80,peer) }
+            if scenario == "hold-pressure" { _ = BoostLink.send(BoostLink.hold,peer) }
+            let expected:BoostReply = scenario == "hold-pressure" ? .thermalStop : scenario == "hold-invalid" ? .refused : .released
+            precondition(complete.wait(timeout:.now()+5) == .success)
+            precondition(recv(peer,&response,1,0) == 1 && response == expected.rawValue)
+            precondition(fan.modes == [0,0] && fan.writes == 6)
+            close(peer)
+        }
+        print("PASS fixed session outlasts curve limit and hands back on Stop, timeout, pressure and invalid command")
 
         for scenario in ["stop","quit","timeout","expired","pressure","bad-request","sensor-loss"] {
             var fds:[Int32] = [-1,-1]

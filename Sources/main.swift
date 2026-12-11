@@ -26,6 +26,7 @@ final class AppDelegate:NSObject, NSApplicationDelegate, NSPopoverDelegate {
     private var menuFan: MenuFan?
     private var lastColumns = ""
     private var knownFans = 0
+    private var panelOpen = false
     let popover = NSPopover()
     var controller:Controller!
     var host:NSHostingController<Panel>!
@@ -70,6 +71,8 @@ final class AppDelegate:NSObject, NSApplicationDelegate, NSPopoverDelegate {
             }
             hw.canBoost = true
             hw.fanModes = [0,0]
+            hw.fanMinimums = [1000,1000]
+            hw.fanMaximums = [3625,3625]
             hw.fanTargets = args.contains("--wide") ? [10000,10000] : [1500,1500]
             if args.contains("--fanless") { hw = HardwareSample(fanCount:0) }
             controller.snap.cooling = CoolingStatus(pressure:.nominal,hardware:hw)
@@ -85,6 +88,11 @@ final class AppDelegate:NSObject, NSApplicationDelegate, NSPopoverDelegate {
                 controller.policy.thermal = ThermalPolicy(profile:.monitor)
                 controller.policy.boost = BoostSettings(preset:.balanced)
             }
+            if args.contains("--fans") {
+                controller.policy.boost?.preferCurve = !args.contains("--rpm")
+                if args.contains("--rpm") { controller.policy.boost?.fixedRPM = 3500 }
+            }
+            if args.contains("--settings") { controller.settingsOpen = true }
             if args.contains("--add") { controller.adding = true }
             if args.contains("--catalog") { controller.catalog = true; controller.scanLibrary = true }
             DispatchQueue.main.asyncAfter(deadline:.now()+0.35) { self.capture() }
@@ -92,7 +100,7 @@ final class AppDelegate:NSObject, NSApplicationDelegate, NSPopoverDelegate {
         }
         activity = ProcessInfo.processInfo.beginActivity(options:[.userInitiatedAllowingIdleSystemSleep],reason:"Update active GPU client budgets")
         controller.onTick = { [weak self] snap in
-            guard let self, let button = self.item.button else { return }
+            guard let self, !self.panelOpen, let button = self.item.button else { return }
             let hw = snap.cooling?.hardware ?? HardwareSample()
             let display = self.controller.readout
             let label = display.title(load:snap.load,hardware:hw)
@@ -133,13 +141,20 @@ final class AppDelegate:NSObject, NSApplicationDelegate, NSPopoverDelegate {
     func applicationWillTerminate(_ notification:Notification) { controller?.boost.stop() }
     func popoverDidClose(_ notification: Notification) {
         controller.scanLibrary = false
+        panelOpen = false
+        controller.onTick?(controller.snap)
     }
     @objc func toggle() {
         if popover.isShown { popover.performClose(nil) }
         else if let button = item.button {
+            // Keep the anchor fixed while any controls, editors or menus are in use.
+            // Only the status item pauses. Sensor reads, pacing and the watchdog continue.
+            panelOpen = true
+            menuFan?.pause()
             NSApp.activate(ignoringOtherApps:true)
             popover.contentSize = host.view.fittingSize
             popover.show(relativeTo:button.bounds,of:button,preferredEdge:.minY)
+            if !popover.isShown { panelOpen = false; controller.onTick?(controller.snap) }
             popover.contentViewController?.view.window?.makeKey()
         }
     }

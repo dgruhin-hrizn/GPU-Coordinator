@@ -1,4 +1,4 @@
-GPU Coordinator for Apple Silicon   /   0.3.3
+GPU Coordinator for Apple Silicon   /   0.3.4
 
 START HERE
 
@@ -30,7 +30,15 @@ THERMALS
 
 Monitor is the default. It displays macOS thermal pressure, fan speeds and GPU temperatures when available. GPU average is computed across valid readings. Auto reduces cooperating work under serious or critical pressure. Quiet, Sustained and Custom can also react to temperature. A scale of 80% changes a 50% worker target to 40%. Protected workers are exempt unless you include them. Off disables thermal pacing.
 
-The standard app has no fan writer. The optional Fan Boost edition includes a separate helper. In that edition, open Thermals and select Fan boost to set your curve. It stays off until you choose Start boost. It requires administrator authorization for one session up to 30 minutes. Leave other fan controllers closed. Off in the scheduler does not end an authorized boost. Choose Stop boost and verify automatic mode before quitting. Forced helper termination or a firmware error can prevent handback. Stop heavy work and restart the Mac if you cannot verify automatic control. Only short Stop and heartbeat timeout tests have been verified on one M5 Ultra Mac Studio.
+FAN CONTROL
+
+The standard app only monitors fan speed. In the optional Fan Boost edition, open Thermals → Fan control. Close other fan utilities. Check that every fan says Automatic.
+
+Fixed RPM is the first choice. Enter a whole number in the displayed range. Save remembers it without changing the fans. Start hold requests administrator approval. Save & start does both. The same target applies to all fans, and fans already at or above the target stay with macOS. A hold has no 30-minute timer. Stop the hold before changing its target. Saving never enables automatic startup.
+
+Temperature curve is optional. The profile controls when cooling starts and reaches its peak. The preview estimates the requested RPM before load anticipation and smoothing. Start curve requests administrator approval for up to 30 minutes. Current cooling can already meet the request, so a session can be waiting without raising speeds.
+
+Both modes only request increases. To finish, choose Stop hold or Stop curve. Check that all fans return to Automatic. Off in the scheduler only releases pacing. Sleep, normal quit, a lost heartbeat or a safety check also request automatic mode. Forced helper termination or a firmware error can prevent handback. Stop heavy work and restart the Mac if you cannot verify automatic control. Short curve handback tests passed on one M5 Ultra. Fixed holds have simulated coverage only.
 
 ADD A WORKLOAD
 
@@ -42,7 +50,7 @@ To use an API relay, choose Copy relay command and run it in Terminal with Pytho
 
 LOCAL DATA AND EXIT
 
-The gear menu opens Privacy and permissions and reveals the settings folder. It contains policy.json, the current state.json, the last hardware and throughput samples and lock files. Lock files can remain after work ends. Only held locks indicate activity. A client crash releases its locks. A stale snapshot releases the SDK limit in about two seconds. Some plugins can resume their own standalone policy when this app exits. To keep a connected plugin unrestricted, select Off and keep the coordinator running.
+The gear opens a Settings page. The menu bar icon and numbers pause while the panel is open so the controls stay put. Live readings inside the panel and scheduling continue. Settings opens Privacy and permissions and reveals the settings folder. It contains policy.json, the current state.json, the last hardware and throughput samples and lock files. Lock files can remain after work ends. Only held locks indicate activity. A client crash releases its locks. A stale snapshot releases the SDK limit in about two seconds. Some plugins can resume their own standalone policy when this app exits. To keep a connected plugin unrestricted, select Off and keep the coordinator running.
 
 Fresh installs start with SDK signals. To observe oMLX directly, choose Observe oMLX activity in its menu. This reads the port and key from ~/.omlx/settings.json and sends the key only to the configured local loopback activity endpoint. Enable it only if you trust the process on that port. Stop observing oMLX disables those reads. Earlier configurations keep their selected observation settings and may also check the local ComfyUI queue on port 8188.
 

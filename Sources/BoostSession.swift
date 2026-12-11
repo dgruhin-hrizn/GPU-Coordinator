@@ -24,7 +24,8 @@ final class BoostSession: ObservableObject {
     private var began = Date.distantPast, last = Date.distantPast
     private var received = Date.distantPast
     private var sentStop = false
-    private var requested = 0
+    @Published private(set) var requested = 0
+    private(set) var fixedRPM: Int?
     private var sleepToken:NSObjectProtocol?
     private let simulation: Bool
 
@@ -63,9 +64,10 @@ final class BoostSession: ObservableObject {
     private static func quote(_ text:String) -> String {
         "'" + text.replacingOccurrences(of:"'",with:"'\\''") + "'"
     }
-    static func command(binary:String, socket:String, uid:uid_t) -> String {
+    static func command(binary:String, socket:String, uid:uid_t, fixedRPM:Int? = nil) -> String {
         // Stage in a root-only directory, verify the embedded digest, run with
         // no user environment and delete the staged binary on normal exit.
+        let suffix = fixedRPM.map { " " + String($0) } ?? ""
         let script = """
         set -eu
         umask 077
@@ -74,18 +76,22 @@ final class BoostSession: ObservableObject {
         /usr/bin/install -m 0500 \(quote(binary)) "$d/boost"
         hash=$(/usr/bin/shasum -a 256 "$d/boost")
         [ "${hash%% *}" = "\(helperDigest)" ] || exit 7
-        "$d/boost" \(uid) \(quote(socket))
+        "$d/boost" \(uid) \(quote(socket))\(suffix)
         """
         return "/usr/bin/env -i PATH=/usr/bin:/bin:/usr/sbin:/sbin /bin/sh -c " + quote(script)
     }
-    func start() {
+    func start(rpm:Int? = nil) {
         guard !running, !simulation, let bundle = Bundle.main.executableURL else { return }
         let dialog = NSAlert()
-        dialog.messageText = "Allow a 30-minute fan boost?"
-        dialog.informativeText = "This experimental helper takes temporary manual control to raise fan speed. Two short tests on one M5 Ultra confirmed automatic handback. Other hardware may differ. Close other fan utilities first. Stop boost requests automatic mode. A forced quit or hardware error can prevent handback. Continue to request administrator access."
+        dialog.messageText = rpm.map { "Hold fans at \(String($0)) RPM?" } ?? "Start a 30-minute fan curve?"
+        let duration = rpm == nil ? "This curve runs for up to 30 minutes." :
+            "This hold has no session timer. It ends on Stop, quit, sleep or a safety check. It can only raise speeds."
+        dialog.informativeText = duration + " Close other fan utilities first. This experimental helper requires administrator approval. A forced quit or hardware error can prevent handback. Verify Automatic after stopping."
         dialog.addButton(withTitle:"Continue").keyEquivalent = ""
         dialog.addButton(withTitle:"Cancel").keyEquivalent = "\r"
         guard dialog.runModal() == .alertFirstButtonReturn else { return }
+        fixedRPM = rpm
+        requested = 0
         let dir = "/private/tmp/gpucoord-" + UUID().uuidString
         guard mkdir(dir,0o700) == 0 else { status = "Cannot create private session"; return }
         path = dir + "/control"
@@ -97,9 +103,12 @@ final class BoostSession: ObservableObject {
         let helper = bundle.deletingLastPathComponent().appendingPathComponent("GPUFanBoost").path
         let process = Process()
         process.executableURL = URL(fileURLWithPath:"/usr/bin/osascript")
-        process.arguments = ["-e","on run argv","-e","with timeout of 2000 seconds",
+        // The Apple event only waits for the authorization command. Ownership
+        // is tied to the private socket, with a separate four-second watchdog.
+        let eventWait = rpm == nil ? "2000" : "30000000"
+        process.arguments = ["-e","on run argv","-e","with timeout of " + eventWait + " seconds",
                              "-e","do shell script (item 1 of argv) with administrator privileges",
-                             "-e","end timeout","-e","end run",Self.command(binary:helper,socket:path,uid:getuid())]
+                             "-e","end timeout","-e","end run",Self.command(binary:helper,socket:path,uid:getuid(),fixedRPM:rpm)]
         process.currentDirectoryURL = URL(fileURLWithPath:"/")
         process.standardOutput = FileHandle.nullDevice
         process.standardError = FileHandle.nullDevice
@@ -144,8 +153,13 @@ final class BoostSession: ObservableObject {
             }
             received = now
             switch BoostReply(rawValue:byte) {
-            case .active: status = "Boost active · \(requested)% of fan range"
-            case .waiting: status = "Armed · macOS in control"
+            case .active:
+                status = fixedRPM.map { "Holding · \(String($0)) RPM target" } ?? "Curve active · \(requested)% of range"
+            case .waiting:
+                if let rpm = fixedRPM { status = "Waiting · fans at or above \(String(rpm)) RPM" }
+                else if requested == 0 { status = "Waiting · below start temperature" }
+                else { status = "Waiting · macOS still in control" }
+            case .outOfRange: finish("Outside the supported fan range"); return
             case .released: finish("Off · returned to macOS"); return
             case .refused: finish("Stopped · check sensors and fan support"); return
             case .modeDenied: finish("Fan controller refused manual mode"); return
@@ -165,10 +179,15 @@ final class BoostSession: ObservableObject {
             finish("No helper response · verify automatic fan control"); return
         }
         if sentStop || now.timeIntervalSince(last) < 1 { return }
-        guard now.timeIntervalSince(began) < BoostLink.maximum-2, let cooling = snap.cooling,
+        guard fixedRPM != nil || now.timeIntervalSince(began) < BoostLink.maximum-2, let cooling = snap.cooling,
               let value = cooling.hardware.temperature(policy.source),
               ![Pressure.serious,.critical,.unknown].contains(cooling.pressure) else { stop(); return }
-        requested = curve.sample(value,load:snap.load,now:now.timeIntervalSince1970,settings:settings)
+        if let rpm = fixedRPM {
+            guard cooling.hardware.commonRPM?.contains(rpm) == true else { stop(); return }
+            requested = Int(BoostLink.hold)
+        } else {
+            requested = curve.sample(value,load:snap.load,now:now.timeIntervalSince1970,settings:settings)
+        }
         guard BoostLink.send(UInt8(requested),channel) else { finish("Disconnected · check fan mode"); return }
         last = now
     }

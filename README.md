@@ -10,14 +10,14 @@ GPU Coordinator is a macOS menu bar app that helps local AI workloads share an A
 
 > **Before you install**
 >
-> Monitoring works as soon as you open the app. To share GPU time, at least one workload needs a pacing adapter. Version 0.3.3 comes in two editions, both Developer ID signed by **HORIZN INC** and notarized by Apple. Neither has analytics or a cloud backend. You can [review and build it locally](Docs/Verification.md#build-and-inspect-locally). Development used substantial AI assistance. There has been no independent security audit.
+> Monitoring works as soon as you open the app. To share GPU time, at least one workload needs a pacing adapter. Version 0.3.4 comes in two editions, both Developer ID signed by **HORIZN INC** and notarized by Apple. Neither has analytics or a cloud backend. You can [review and build it locally](Docs/Verification.md#build-and-inspect-locally). Development used substantial AI assistance. There has been no independent security audit.
 
 ## Choose one download
 
-| [Release 0.3.3](https://github.com/dgruhin-hrizn/GPU-Coordinator/releases/tag/v0.3.3) | What it includes |
+| [Release 0.3.4](https://github.com/dgruhin-hrizn/GPU-Coordinator/releases/tag/v0.3.4) | What it includes |
 | --- | --- |
-| [Standard for Apple Silicon](https://github.com/dgruhin-hrizn/GPU-Coordinator/releases/download/v0.3.3/GPU-Coordinator-0.3.3-macOS-arm64.zip) | Recommended. Workload priorities, adaptive pacing, temperatures and fan RPM. No privileged helper or administrator prompt. |
-| [Fan Boost for Apple Silicon](https://github.com/dgruhin-hrizn/GPU-Coordinator/releases/download/v0.3.3/GPU-Coordinator-0.3.3-Fan-Boost-macOS-arm64.zip) | All standard features plus experimental, opt-in fan curves. Requires administrator approval only when starting boost. Short handback tests passed on one M5 Ultra Mac Studio. [Read the safety limits first](Docs/Thermals.md#experimental-fan-boost). |
+| [Standard for Apple Silicon](https://github.com/dgruhin-hrizn/GPU-Coordinator/releases/download/v0.3.4/GPU-Coordinator-0.3.4-macOS-arm64.zip) | Recommended. Workload priorities, adaptive pacing, temperatures and fan RPM. No privileged helper or administrator prompt. |
+| [Fan Boost for Apple Silicon](https://github.com/dgruhin-hrizn/GPU-Coordinator/releases/download/v0.3.4/GPU-Coordinator-0.3.4-Fan-Boost-macOS-arm64.zip) | All standard features plus experimental fixed RPM holds and temperature curves. Requires administrator approval only when starting boost. Fixed holds have simulation coverage. Short curve handback tests passed on one M5 Ultra Mac Studio. [Read the safety limits first](Docs/Thermals.md#experimental-fan-boost). |
 
 [Verify the ZIP and publisher](Docs/Verification.md), extract the app and drag **GPU Coordinator.app** to **Applications**. Open it from there and look for a fan or chip in the menu bar. Both editions keep the same settings and launch with boost off.
 
@@ -32,6 +32,10 @@ The percentage is total GPU load. The two numbers are measured fan speeds in RPM
 - **Hover** over the icon for temperatures, pressure, fan targets and control modes. Click to open the panel. Hover over any mode, profile or priority slider to learn what it does before changing it.
 - **Gear → Menu bar** lets you show GPU and fan speeds, add average temperature, show the fastest fan, or choose just GPU load or fan speeds. The menu reserves space for changing digits to keep the panel steady.
 - **Animate fan** toggles motion independently of monitoring. macOS Reduce Motion also stops it. A fanless Mac shows a chip and GPU load. Monitoring needs no administrator access.
+
+The gear opens a **Settings page** in the panel. While the panel is open, the menu bar icon and numbers stay still so you can finish changing settings. The live readings inside Thermals, workload pacing and the fan watchdog keep running. Close the panel to see your new menu bar layout.
+
+<p><img src="Docs/settings.png" width="360" alt="Settings with five display options, the animation switch, priority presets and links to local documentation"></p>
 
 ## Why we built it
 
@@ -82,17 +86,28 @@ For an oMLX server, **••• → Observe oMLX activity** can detect generatio
 
 ## Thermals
 
-<p><img src="Docs/thermals.png" width="383" alt="Custom workload curve with fixed columns for fan readings"> <img src="Docs/fan-boost.png" width="383" alt="Fan Boost profile, temperature thresholds, and the Start boost button"></p>
+<p><img src="Docs/thermals.png" width="383" alt="Custom workload curve with fixed columns for fan readings"> <img src="Docs/fan-boost.png" width="383" alt="Fan Boost profile, temperature thresholds, and the Start curve button"></p>
 
-*Simulated readings. Workload pacing is available in both editions. The Fan boost tab requires the optional edition.*
+*Simulated readings. Workload pacing is available in both editions. The Fan control tab requires the optional Fan Boost edition.*
 
 Click **Thermals** below the GPU graph. Each row separates **Live RPM** from the **Target** the controller is requesting. **Automatic** means macOS controls the fan. The orange dot shows where the current temperature falls on the curve. The back arrow returns to priorities and changes are saved as you make them.
 
 **To manage heat through workload pacing**, leave **Monitor** selected for readings only, or choose **Auto** to respond to serious or critical pressure from macOS. This works on fanless Macs. **Quiet**, **Sustained** and **Custom** also use GPU temperature when available. Choose **GPU average** for a steadier signal or **Hottest GPU** to react to the warmest channel. Both curves use that choice.
 
-**To try experimental fan control**, read the [compatibility and recovery guidance](Docs/Thermals.md#experimental-fan-boost) first. Close other fan utilities. Confirm every fan shows **Automatic**, select **Fan boost**, choose a profile, then click **Start boost…** and approve the temporary administrator request. Sessions last up to 30 minutes. The curve requests increases only. An armed session can leave the fans under macOS control until additional cooling is needed.
+### Set a fixed fan speed
 
-Choose **Stop boost** on either Thermals tab and check for **Automatic** on every fan. If handback cannot be confirmed, [follow the recovery steps](Docs/Thermals.md#stop-and-recover). Two short tests on one M5 Ultra Mac Studio confirmed automatic handback after Stop and a lost heartbeat. [See the measurements and limits](Docs/Thermals.md#hardware-test).
+<p><img src="Docs/fixed-rpm.png" width="365" alt="Fixed RPM editor showing a saved 3500 RPM target within a simulated range of 1000 to 3625 RPM"></p>
+
+1. In the **Fan Boost edition**, open **Thermals → Fan control → Fixed RPM**. Close other fan utilities and check every fan says **Automatic**.
+2. Type a whole number in the range shown for your Mac. For example, enter **3500** only if it is within your displayed range. **Save** or Return remembers the number without changing hardware.
+3. Choose **Start hold…** and approve the administrator prompt. **Save & start…** does both steps. Check **Target** for the requested RPM and **Live RPM** for actual speed. A fan already at or above the request stays with macOS. The app never requests a slowdown.
+4. Choose **Stop hold** before editing the speed or quitting. Check that all fans return to **Automatic**. The hold has no 30-minute session timer. It ends on Stop, normal quit, sleep, loss of valid readings or a safety check. A saved target never starts itself.
+
+### Use a temperature curve instead
+
+Choose **Temperature curve** to vary speed with temperature for up to 30 minutes. **Early** starts at 55°C, **Balanced** at 65°C and **Late** at 75°C. **Custom** lets you set both thresholds and the peak. The preview estimates the requested RPM. Choosing a profile alone saves a preference. **Start curve…** requests authorization. Below the start temperature or when the fan is already fast enough, the helper can wait without changing the speed. **Stop curve** requests automatic control.
+
+**Fan control is experimental.** Fixed holds have been tested with simulated fans. Two short hardware tests of the curve helper on one M5 Ultra confirmed automatic handback after Stop and lost heartbeat. A helper crash, forced termination or firmware error can prevent recovery. [Read the limits and recovery steps](Docs/Thermals.md#stop-and-recover).
 
 ### Build from source
 

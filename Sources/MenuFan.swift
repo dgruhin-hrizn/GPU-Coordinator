@@ -63,6 +63,7 @@ final class MenuFan {
     private var displayed: Int?
     private var rpm: Int?
     private var enabled = true
+    private var paused = false
     private var observer: NSObjectProtocol?
 
     init(_ button: NSStatusBarButton) {
@@ -76,13 +77,20 @@ final class MenuFan {
         timer?.invalidate()
         if let observer { NSWorkspace.shared.notificationCenter.removeObserver(observer) }
     }
+    func pause() {
+        paused = true
+        timer?.invalidate()
+        timer = nil
+    }
     func update(rpm: Int?, enabled: Bool) {
-        guard self.rpm != rpm || self.enabled != enabled else { return }
+        guard paused || self.rpm != rpm || self.enabled != enabled else { return }
+        paused = false
         self.rpm = rpm
         self.enabled = enabled
         refresh()
     }
     private func refresh() {
+        guard !paused else { return }
         let animate = enabled && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
         rotor.set(rpm:animate ? rpm ?? 0 : 0,now:ProcessInfo.processInfo.systemUptime)
         draw()

@@ -1,7 +1,7 @@
 import Foundation
 import Darwin
 
-// Fan output is a short, explicit session. No enabled flag is ever persisted.
+// Fan output is an explicit session. No enabled flag is ever persisted.
 enum FanPreset: String, Codable, CaseIterable {
     case early = "Early", balanced = "Balanced", late = "Late", custom = "Custom"
 }
@@ -11,8 +11,22 @@ struct BoostSettings: Codable, Equatable {
     var full = 88
     var peak = 100
     var anticipate = true
+    // Only remember the chosen page and number. Authorization is never saved.
+    var fixedRPM: Int?
+    var preferCurve: Bool?
+    var showCurve: Bool {
+        get { preferCurve ?? false }
+        set { preferCurve = newValue }
+    }
+    static func parseRPM(_ text: String, in range: ClosedRange<Int>?) -> Int? {
+        let digits = text.trimmingCharacters(in:.whitespacesAndNewlines)
+        guard let range, (1...5).contains(digits.utf8.count),
+              digits.utf8.allSatisfy({ (48...57).contains($0) }), let value = Int(digits),
+              (1...18000).contains(value), range.contains(value) else { return nil }
+        return value
+    }
     var valid: Bool {
-        (45...85).contains(start) && full >= start+5 && full <= 95 && (60...100).contains(peak)
+        (fixedRPM.map { (1...18000).contains($0) } ?? true) && (45...85).contains(start) && full >= start+5 && full <= 95 && (60...100).contains(peak)
     }
     var points: (Int,Int,Int) {
         switch preset {
@@ -75,7 +89,14 @@ final class FanGuard {
     private var owned = Set<Int>()
     private var lastRequest = [Int:Int]()
     private var previous: [FanState]?
-    init(_ device: FanDevice) { self.device = device }
+    private let clock: () -> Double
+    private let waitForSample: () -> Void
+    init(_ device: FanDevice, clock: @escaping () -> Double = { ProcessInfo.processInfo.systemUptime },
+         waitForSample: @escaping () -> Void = { usleep(25_000) }) {
+        self.device = device
+        self.clock = clock
+        self.waitForSample = waitForSample
+    }
     deinit { _ = restore() }
     var controlling: Bool { !owned.isEmpty }
 
@@ -107,9 +128,10 @@ final class FanGuard {
         return owned.isEmpty
     }
 
-    func apply(_ percent:Int) -> Bool {
+    func apply(_ percent:Int, fixedRPM:Int? = nil) -> Bool {
         failure = .refused
-        guard percent == 0 || (40...100).contains(percent), let rows = device.states(),
+        let validRequest = fixedRPM == nil ? percent == 0 || (40...100).contains(percent) : percent == Int(BoostLink.hold)
+        guard validRequest, let rows = device.states(),
               (1...8).contains(rows.count), rows.allSatisfy(\.valid),
               rows.map(\.index) == Array(0..<rows.count),
               rows.allSatisfy({ $0.mode == (owned.contains($0.index) ? 1 : 0) }) else {
@@ -118,20 +140,28 @@ final class FanGuard {
         if let p = previous, p.count != rows.count || zip(p,rows).contains(where: { $0.low != $1.low || $0.high != $1.high }) {
             _ = restore(); return false
         }
+        if let rpm = fixedRPM {
+            guard rpm > 0, rows.allSatisfy({ ($0.low...$0.high).contains(rpm) }) else {
+                failure = .outOfRange
+                _ = restore()
+                return false
+            }
+        }
+        let tolerance = fixedRPM == nil ? 75 : 5
         previous = rows
         if percent == 0 { return restore() }
         var changed = false
         for fan in rows {
-            let goal = fan.low + (fan.high-fan.low)*percent/100
+            let goal = fixedRPM ?? (fan.low + (fan.high-fan.low)*percent/100)
             let i = fan.index
             if owned.contains(i) {
-                guard let last = lastRequest[i], abs(last-fan.target) <= 75 else { _ = restore(); return false }
+                guard let last = lastRequest[i], abs(last-fan.target) <= tolerance else { _ = restore(); return false }
                 // A falling curve hands back to firmware. Never command a slowdown.
                 if goal+100 < last { return restore() }
                 if goal < last+40 && goal < fan.high { continue }
                 if goal == last { continue }
             } else {
-                guard goal > max(fan.target,fan.actual)+35 else { continue }
+                guard goal > max(fan.target,fan.actual) + (fixedRPM == nil ? 35 : 0) else { continue }
                 owned.insert(i) // A write that reports an error may still have taken effect.
                 pending.insert(i)
                 guard device.mode(i,manual:true) else {
@@ -149,7 +179,7 @@ final class FanGuard {
         guard changed else { return true }
         // The controller may continue reporting the prior sample just after
         // accepting a write. Poll readback only. Never reassert a manual mode.
-        let deadline = ProcessInfo.processInfo.systemUptime + 0.45
+        let deadline = clock() + 0.45
         repeat {
             guard let live = device.states(), live.count == rows.count,
                   live.map(\.index) == rows.map(\.index), live.allSatisfy(\.valid) else {
@@ -158,14 +188,14 @@ final class FanGuard {
             }
             if !owned.allSatisfy({ live[$0].mode == 1 }) {
                 failure = .modeUnconfirmed
-            } else if !owned.allSatisfy({ i in lastRequest[i].map { abs(live[i].target-$0) <= 75 } ?? false }) {
+            } else if !owned.allSatisfy({ i in lastRequest[i].map { abs(live[i].target-$0) <= tolerance } ?? false }) {
                 failure = .targetUnconfirmed
             } else {
                 pending.removeAll()
                 return true
             }
-            usleep(25_000)
-        } while ProcessInfo.processInfo.systemUptime < deadline
+            waitForSample()
+        } while clock() < deadline
         _ = restore()
         return false
     }
@@ -174,9 +204,10 @@ final class FanGuard {
 enum BoostReply: UInt8 {
     case waiting = 1, active = 2, released = 3, refused = 4, restoreFailed = 5
     case modeDenied = 6, targetDenied, modeUnconfirmed, targetUnconfirmed, readbackFailed
-    case firmwareDenied, permissionDenied, thermalStop, sensorStop
+    case firmwareDenied, permissionDenied, thermalStop, sensorStop, outOfRange
 }
 enum BoostLink {
+    static let hold: UInt8 = 1
     static let stop: UInt8 = 255
     static let expiry = 4.0
     static let maximum = 1800.0
