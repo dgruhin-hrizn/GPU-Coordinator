@@ -8,11 +8,15 @@ final class SimulatedFans: FanDevice {
     var unavailable = false
     var invalid = false
     var writes = 0
+    var lagAfterWrite = 0
+    var staleReads = 0
     func states() -> [FanState]? {
         if unavailable { return nil }
+        let stale = staleReads > 0
+        if stale { staleReads -= 1 }
         return modes.indices.map {
             FanState(index:$0,low:1000,high:invalid ? 500 : 3600,actual:targets[$0],
-                     target:targets[$0],mode:modes[$0])
+                     target:stale ? 1250 : targets[$0],mode:modes[$0])
         }
     }
     func mode(_ index:Int, manual:Bool) -> Bool {
@@ -23,8 +27,10 @@ final class SimulatedFans: FanDevice {
         return true
     }
     func target(_ index:Int,rpm:Int) -> Bool {
+        writes += 1
         precondition((1000...3600).contains(rpm) && rpm >= targets[index])
         if failIndex == index { return false }
+        staleReads = lagAfterWrite
         targets[index] = rpm
         return true
     }
@@ -37,6 +43,26 @@ final class SimulatedFans: FanDevice {
         precondition(hw.average == 78 && hw.hottest == 84 && hw.channels == 2)
         let air = HardwareSample(temperatures:[],fanCount:0)
         precondition(!air.canBoost && air.fans.isEmpty && air.average == nil)
+        var pair = hw
+        pair.fanTargets = [1500,1600]
+        pair.fanModes = [0,1]
+        precondition(MenuReadout.combined.title(load:98,hardware:pair) == "98%  ·  1200 / 1250 RPM")
+        precondition(MenuReadout.detailed.title(load:98,hardware:pair) == "98%  ·  78°C  ·  1200 / 1250 RPM")
+        precondition(MenuReadout.compact.title(load:nil,hardware:pair) == "1250 RPM")
+        precondition(MenuReadout.fans.title(load:98,hardware:pair) == "1200 / 1250 RPM")
+        precondition(MenuReadout.gpu.title(load:98,hardware:pair) == "98%")
+        precondition(MenuReadout.fans.title(load:32,hardware:air) == "32%")
+        let partial = HardwareSample(fans:[1320],fanCount:2)
+        precondition(MenuReadout.fans.title(load:nil,hardware:partial) == "— RPM")
+        let single = HardwareSample(fans:[1320],fanCount:1)
+        precondition(MenuReadout.fans.title(load:40,hardware:single) == "1320 RPM")
+        var info = Snapshot()
+        info.cooling = CoolingStatus(hardware:pair)
+        let tip = MenuReadout.details(info)
+        precondition(tip.contains("Fan 1 · 1200 RPM · Automatic · Target 1500"))
+        precondition(tip.contains("Fan 2 · 1250 RPM · Manual · Target 1600"))
+        precondition(pair.owner(2) == nil && single.target(0) == nil)
+        print("PASS menu readouts, measured RPM vs target, missing readings and per-fan modes")
         precondition(SensorReader.decode(0x42700000,type:0x666c7420,size:4) == 60)
         precondition(SensorReader.decode(0x003c,type:0x73703738,size:2) == 60)
         precondition(SensorReader.decode(0xa00f,type:0x66706532,size:2) == 1000)
@@ -103,6 +129,16 @@ final class SimulatedFans: FanDevice {
                 last = goal
             }
         }
+        let delayed = SimulatedFans()
+        let slow = FanGuard(delayed)
+        delayed.lagAfterWrite = 6
+        precondition(slow.apply(64) && delayed.writes == 4 && delayed.staleReads == 0)
+        precondition(slow.restore() && delayed.modes == [0,0])
+        delayed.lagAfterWrite = 100
+        precondition(!slow.apply(64) && slow.failure == .targetUnconfirmed)
+        precondition(delayed.modes == [0,0] && !slow.controlling)
+        print("PASS delayed target reporting, bounded confirmation and rollback without repeated boost writes")
+
         let mock = SimulatedFans()
         let driver = FanGuard(mock)
         mock.modes[0] = 1
@@ -156,8 +192,8 @@ final class SimulatedFans: FanDevice {
                 var ticks = 0
                 _ = serveBoost(worker,device:fan,timeout:0.4,maxAge:scenario=="expired" ? 0.2 : 10) {
                     ticks += 1
-                    if scenario == "sensor-loss" && ticks > 1 { return false }
-                    return scenario != "pressure" || ticks == 1
+                    if scenario == "sensor-loss" && ticks > 1 { return .sensorStop }
+                    return scenario == "pressure" && ticks > 1 ? .thermalStop : nil
                 }
                 close(worker)
                 complete.signal()
@@ -174,6 +210,10 @@ final class SimulatedFans: FanDevice {
             default: _ = BoostLink.send(80,peer)
             }
             precondition(complete.wait(timeout:.now()+3) == .success)
+            if scenario == "pressure" || scenario == "sensor-loss" {
+                let expected:BoostReply = scenario == "pressure" ? .thermalStop : .sensorStop
+                precondition(recv(peer,&response,1,0) == 1 && response == expected.rawValue)
+            }
             if scenario != "quit" { close(peer) }
             precondition(fan.modes == [0,0],scenario)
         }

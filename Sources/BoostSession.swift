@@ -82,7 +82,7 @@ final class BoostSession: ObservableObject {
         guard !running, !simulation, let bundle = Bundle.main.executableURL else { return }
         let dialog = NSAlert()
         dialog.messageText = "Allow a 30-minute fan boost?"
-        dialog.informativeText = "This experimental helper takes temporary manual control to raise fan speed. Physical writes have only been simulated. Close other fan utilities first. Stop boost requests automatic mode. A forced quit or hardware error can prevent handback. Continue to request administrator access."
+        dialog.informativeText = "This experimental helper takes temporary manual control to raise fan speed. Two short tests on one M5 Ultra confirmed automatic handback. Other hardware may differ. Close other fan utilities first. Stop boost requests automatic mode. A forced quit or hardware error can prevent handback. Continue to request administrator access."
         dialog.addButton(withTitle:"Continue").keyEquivalent = ""
         dialog.addButton(withTitle:"Cancel").keyEquivalent = "\r"
         guard dialog.runModal() == .alertFirstButtonReturn else { return }
@@ -100,6 +100,7 @@ final class BoostSession: ObservableObject {
         process.arguments = ["-e","on run argv","-e","with timeout of 2000 seconds",
                              "-e","do shell script (item 1 of argv) with administrator privileges",
                              "-e","end timeout","-e","end run",Self.command(binary:helper,socket:path,uid:getuid())]
+        process.currentDirectoryURL = URL(fileURLWithPath:"/")
         process.standardOutput = FileHandle.nullDevice
         process.standardError = FileHandle.nullDevice
         process.environment = ["PATH":"/usr/bin:/bin:/usr/sbin:/sbin"]
@@ -147,6 +148,15 @@ final class BoostSession: ObservableObject {
             case .waiting: status = "Armed · macOS in control"
             case .released: finish("Off · returned to macOS"); return
             case .refused: finish("Stopped · check sensors and fan support"); return
+            case .modeDenied: finish("Fan controller refused manual mode"); return
+            case .targetDenied: finish("Fan controller refused the requested RPM"); return
+            case .modeUnconfirmed: finish("Manual mode did not engage · boost stopped"); return
+            case .targetUnconfirmed: finish("Target RPM was not confirmed · boost stopped"); return
+            case .readbackFailed: finish("Fan readings lost · verify automatic mode"); return
+            case .firmwareDenied: finish("Firmware declined fan control · boost stopped"); return
+            case .permissionDenied: finish("macOS denied access to the fan controller"); return
+            case .thermalStop: finish("Thermal limit reached · boost stopped"); return
+            case .sensorStop: finish("Missing sensor data · boost stopped"); return
             case .restoreFailed: finish("Handback failed · restart Mac to reset fans"); return
             default: finish("Unexpected reply · check fans"); return
             }

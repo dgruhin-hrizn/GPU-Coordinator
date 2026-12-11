@@ -19,6 +19,14 @@ final class Controller: ObservableObject {
         didSet { engine.discovery.scanning = scanLibrary && catalog }
     }
     @Published var thermalOpen = false
+    @Published var readout = MenuReadout(rawValue:UserDefaults.standard.string(forKey:"menuReadout") ?? "") ?? .combined {
+        didSet {
+            if !CommandLine.arguments.contains("--preview") {
+                UserDefaults.standard.set(readout.rawValue,forKey:"menuReadout")
+            }
+            onTick?(snap)
+        }
+    }
     @Published var fanTab = false
     let boost = BoostSession(simulation:CommandLine.arguments.contains("--preview"))
     @Published var name = ""
@@ -213,6 +221,14 @@ struct Panel: View {
                 Text("GPU Coordinator").font(.system(size:17,weight:.semibold))
                 Spacer()
                 Menu {
+                    Menu("Menu bar") {
+                        Picker("Show",selection:$model.readout) {
+                            ForEach(MenuReadout.allCases,id:\.self) { option in
+                                Text(option.rawValue).tag(option)
+                            }
+                        }.pickerStyle(.inline)
+                    }
+                    Divider()
                     Button("Equal priorities") { model.update { $0.balance() } }
                     if model.policy.apps.contains(where:{ $0.id == "omlx" }) {
                         Button("Favor inference · 75%") { model.update { $0.set("omlx",75) } }

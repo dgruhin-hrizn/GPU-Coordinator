@@ -8,6 +8,9 @@ final class SensorReader {
     private var gpu = [UInt32]()
     private var fans = [UInt32]()
     private var fanCount: Int?
+    #if FAN_HELPER
+    private(set) var writeFailure: BoostReply?
+    #endif
     private var verifiedModes = [Int:UInt32]()
     private var metadata = [UInt32:(UInt32,UInt32)]()
     private enum Read: UInt32 { case value = 5, index = 8, info = 9 }
@@ -106,11 +109,14 @@ final class SensorReader {
 #if FAN_HELPER
 extension SensorReader: FanDevice {
     private func storeFan(_ key:UInt32, bits:UInt32, size:UInt32) -> Bool {
-        guard geteuid() == 0, metadata[key]?.0 == size else { return false }
+        writeFailure = nil
+        guard geteuid() == 0, let (width,format) = metadata[key], width == size else { return false }
         var input = [UInt32](repeating:0,count:20)
         var output = input
         input[0] = key
-        input[7] = size
+        // Mirror the type and width previously reported for this exact key.
+        input[7] = width
+        input[8] = format
         input[10] = 6 << 16
         input[12] = bits
         var length = 80
@@ -119,7 +125,10 @@ extension SensorReader: FanDevice {
                 IOConnectCallStructMethod(connection,2,src.baseAddress,80,dest.baseAddress,&length)
             }
         }
-        return rc == 0 && length == 80 && output[10] & 255 == 0
+        let result = output[10] & 255
+        if rc == kIOReturnNotPrivileged || rc == kIOReturnNotPermitted { writeFailure = .permissionDenied }
+        else if result == 0x82 { writeFailure = .firmwareDenied }
+        return rc == KERN_SUCCESS && length == 80 && result == 0
     }
     func mode(_ index:Int, manual:Bool) -> Bool {
         guard fans.indices.contains(index), let key = modeKey(index) else { return false }

@@ -1,6 +1,6 @@
-# Verify GPU Coordinator 0.3.1
+# Verify GPU Coordinator 0.3.2
 
-Get one app from [the 0.3.1 release](https://github.com/dgruhin-hrizn/GPU-Coordinator/releases/tag/v0.3.1). Both apps are signed by **HORIZN INC**, Team ID `K5K2SPTZVV`, and notarized by Apple. Both contain an app named GPU Coordinator. Choose Standard unless you specifically want to try [experimental fan control](Thermals.md).
+Get one app from [the 0.3.2 release](https://github.com/dgruhin-hrizn/GPU-Coordinator/releases/tag/v0.3.2). Both apps are signed by **HORIZN INC**, Team ID `K5K2SPTZVV`, and notarized by Apple. Both contain an app named GPU Coordinator. Choose Standard unless you specifically want to try [experimental fan control](Thermals.md).
 
 ## Check the publisher on your Mac
 
@@ -29,7 +29,7 @@ For all files, use an empty directory and a current authenticated [GitHub CLI](h
 ```sh
 set -e
 repo=dgruhin-hrizn/GPU-Coordinator
-v=0.3.1
+v=0.3.2
 gh release download "v$v" --repo "$repo" --pattern "GPU-Coordinator-$v-*"
 for file in "GPU-Coordinator-$v-source.zip" "GPU-Coordinator-$v-SHA256SUMS.txt"; do
   gh attestation verify "$file" --repo "$repo" \

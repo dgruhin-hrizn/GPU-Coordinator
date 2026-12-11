@@ -63,6 +63,9 @@ struct HardwareSample: Equatable, Codable {
     var channels = 0
     var fans: [Int] = []
     var canBoost = false
+    // Keep monitoring useful on systems that expose only the tachometers.
+    var fanTargets: [Int]?
+    var fanModes: [Int]?
     var fanCount: Int?
     init(temperatures: [Double] = [], fans: [Int] = [], fanCount: Int? = nil) {
         // Some inactive Apple Silicon channels return a fixed 40.0 sentinel.
@@ -76,6 +79,18 @@ struct HardwareSample: Equatable, Codable {
         if let count = fanCount, count == fans.count, fans.allSatisfy({ (0...20000).contains($0) }) {
             self.fans = fans
         }
+    }
+    func owner(_ index: Int) -> String? {
+        guard let fanModes, fanModes.indices.contains(index) else { return nil }
+        switch fanModes[index] {
+        case 0: return "Automatic"
+        case 1: return "Manual"
+        default: return nil
+        }
+    }
+    func target(_ index: Int) -> Int? {
+        guard let fanTargets, fanTargets.indices.contains(index) else { return nil }
+        return fanTargets[index]
     }
     func temperature(_ source:TemperatureSource) -> Double? {
         source == .average ? average : hottest
@@ -109,7 +124,11 @@ final class ThermalMonitor: @unchecked Sendable {
                 let data = self.reader?.sample()
                 var current = HardwareSample(temperatures:data?.gpu ?? [], fans:data?.fans ?? [],fanCount:data?.count)
                 if let rows = self.reader?.states() {
-                    current.canBoost = !rows.isEmpty && rows.allSatisfy { $0.mode == 0 }
+                    if !rows.isEmpty && rows.count == current.fans.count {
+                        current.canBoost = rows.allSatisfy { $0.mode == 0 }
+                        current.fanModes = rows.map(\.mode)
+                        current.fanTargets = rows.map(\.target)
+                    }
                 }
                 let value = current
                 let unavailable = value.channels == 0 && value.fans.isEmpty
@@ -177,5 +196,55 @@ struct ThermalController {
             snapshot.status[app.id] = "Thermal pacing · \(limited)% target"
             status.reduced.append(app.id)
         }
+    }
+}
+
+enum MenuReadout: String, CaseIterable {
+    case combined = "GPU and fan speeds"
+    case detailed = "GPU, temperature and fans"
+    case compact = "GPU and fastest fan"
+    case fans = "Fan speeds only"
+    case gpu = "GPU only"
+
+    // Reading the tachometers does not require the fan control helper.
+    func title(load: Int?, hardware: HardwareSample) -> String {
+        let gpu = load.map { "\($0)%" }
+        let values = hardware.fans
+        var parts = [String]()
+        if self != .fans || hardware.fanCount == 0 {
+            if let gpu { parts.append(gpu) }
+        }
+        if self == .detailed, let degrees = hardware.average {
+            parts.append("\(Int(degrees.rounded()))°C")
+        }
+        if self != .gpu, hardware.fanCount != 0 {
+            if let fastest = values.max() {
+                let rpm = self == .compact || values.count > 2 ?
+                    "\(fastest)" : values.map(String.init).joined(separator:" / ")
+                parts.append(rpm + " RPM")
+            } else if self == .fans {
+                parts.append("— RPM")
+            }
+        }
+        return parts.joined(separator:"  ·  ")
+    }
+
+    static func details(_ snapshot: Snapshot) -> String {
+        var lines = ["GPU Coordinator"]
+        if let load = snapshot.load { lines.append("GPU load \(load)%") }
+        if let status = snapshot.cooling {
+            let h = status.hardware
+            if let t = h.average { lines.append(String(format:"GPU average %.1f°C",t)) }
+            if let t = h.hottest { lines.append(String(format:"Hottest GPU %.1f°C",t)) }
+            lines.append("Thermal pressure · \(status.pressure.rawValue)")
+            for i in h.fans.indices {
+                var row = "Fan \(i+1) · \(h.fans[i]) RPM"
+                if let owner = h.owner(i) { row += " · \(owner)" }
+                if let target = h.target(i) { row += " · Target \(target)" }
+                lines.append(row)
+            }
+            if h.fans.isEmpty { lines.append(h.fanCount == 0 ? "No fans reported" : "Fan speed unavailable") }
+        }
+        return lines.joined(separator:"\n")
     }
 }

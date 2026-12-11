@@ -17,16 +17,16 @@ guard let reader = SensorReader(), let rows = reader.states(), rows.allSatisfy({
     exit(4)
 }
 let reply = serveBoost(fd,device:reader) {
-    if stopping { return false }
+    if stopping { return .released }
     switch ProcessInfo.processInfo.thermalState {
     case .nominal, .fair: break
-    default: return false
+    default: return .thermalStop
     }
     let data = reader.sample()
     guard !data.gpu.isEmpty, data.gpu.contains(where: { (15...120).contains($0) && $0 != 40 }),
-          data.gpu.allSatisfy({ $0.isFinite && $0 < 100 }),
-          data.count == data.fans.count else { return false }
-    return !stopping
+          data.count == data.fans.count else { return .sensorStop }
+    guard data.gpu.allSatisfy({ $0.isFinite && $0 < 100 }) else { return .thermalStop }
+    return stopping ? .released : nil
 }
 close(fd)
 exit(reply == .released ? 0 : 1)

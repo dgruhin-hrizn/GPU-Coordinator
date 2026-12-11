@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.2 · December 10, 2026
+
+- Show measured fan speeds in the menu bar in both editions. Choose a display under Gear → Menu bar. Thermals and the hover text include per-fan targets and mode when available.
+- Fixed a premature Fan Boost stop on hardware that reports the old target briefly after accepting a new one. The helper waits for confirmation without repeating a boost write and reports specific reasons for stopping.
+- Verified Stop and heartbeat timeout on one dual-fan M5 Ultra Mac Studio using an instrumented helper. Both fans returned to automatic mode in both short tests. [Details and limitations](Docs/Thermals.md#hardware-test).
+
 ## 0.3.1 · December 10, 2026
 
 - Added two Developer ID signed and Apple-notarized downloads for Apple Silicon. Standard contains no privileged helper. Fan Boost includes optional fan curves and keeps manual control off at launch.

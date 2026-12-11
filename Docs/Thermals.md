@@ -15,7 +15,13 @@ Open **Thermals** under the GPU graph. On a fresh install or an upgrade from 0.2
 | Fan RPM | All reported fans provide plausible readings | The app shows unavailable or no fans. Fanless Macs still support workload pacing. |
 | Experimental boost | Fan Boost edition, valid temperatures, compatible per-fan mode and target keys, all fans automatic and macOS authorization | Disabled or refused. Readable RPM does not guarantee writable controls. |
 
-The design uses capabilities across the M series. Read-only telemetry was checked on an M5 Ultra Mac Studio with 168 usable GPU channels and two fans. Other chip families and macOS releases may expose different keys or none. **No physical fan writes were tested.** Fan control and fault recovery were exercised with simulated devices. These profiles express workload preferences, not Apple temperature limits or safety ratings.
+The design uses capabilities across the M series. Read-only telemetry was checked on an M5 Ultra Mac Studio with 168 usable GPU channels and two fans. Other chip families and macOS releases may expose different keys or none. See the [short hardware test](#hardware-test) and its limits below. The profiles express workload preferences. Apple does not certify the thresholds.
+
+## Menu bar
+
+By default the menu shows GPU utilization and measured speeds, for example **82% · 1480 / 1490 RPM**. Choose **Gear → Menu bar** to add average GPU temperature, show the fastest fan, show only fan speeds or show only GPU load. With more than two fans, the menu bar uses the fastest fan. Hover or open Thermals for each fan’s actual RPM, target and reported mode, when available. A Manual label cannot identify which app or component changed a fan.
+
+A missing speed is never shown as zero. A fanless Mac falls back to GPU load. The readout uses the existing local sample, needs no helper and never starts boost. The display choice is stored separately from workload priorities.
 
 ## Understanding the readings
 
@@ -39,9 +45,9 @@ The lower of the two scales wins. Reductions start immediately. Recovery waits t
 
 ## Experimental fan boost
 
-**Manual fan control is experimental. No physical writes have been verified.** Start with the standard edition if you only need workload pacing. Check [the privileged code and its limitations](../SECURITY.md) before granting access.
+**Manual fan control is experimental.** Hardware testing covers one Mac Studio. Start with the standard edition if you only need workload pacing. Check [the privileged code and its limitations](../SECURITY.md) before granting access.
 
-Choose the **Fan Boost** ZIP on the [release page](https://github.com/dgruhin-hrizn/GPU-Coordinator/releases/tag/v0.3.1) and [verify the download](Verification.md). Quit the standard app and replace it with the Fan Boost edition. Both have the same name and share settings. The standard app has no privileged helper. To compile the optional edition yourself, run
+Choose the **Fan Boost** ZIP on the [release page](https://github.com/dgruhin-hrizn/GPU-Coordinator/releases/tag/v0.3.2) and [verify the download](Verification.md). Quit the standard app and replace it with the Fan Boost edition. Both have the same name and share settings. The standard app has no privileged helper. To compile the optional edition yourself, run
 
 ```sh
 ./build.sh --with-fan-boost
@@ -54,6 +60,19 @@ open "build/boost/GPU Coordinator.app"
 
 The [app](../Sources/BoostSession.swift) stages a temporary copy in a root-only directory, checks its SHA-256 against a digest embedded at build time and runs it with a clean environment. The [helper](../Helper/main.swift) connects to a private Unix socket. Both peers check user IDs. The app sends only a percentage, automatic or stop. The [guard](../Sources/FanControl.swift) checks the fan count, limits, existing mode, target and readback. It requests increases only. A falling curve can release the fans back to macOS. There is no firmware override, arbitrary key writer, persistent privileged service or password storage.
 
+## Hardware test
+
+Two short sessions used an instrumented build of the revised helper on one dual-fan M5 Ultra Mac Studio under load. An independent reader checked both mode flags, targets and measured RPM. The original automatic targets were 2,500 RPM per fan.
+
+| Test | Requested per fan | Observed speeds during boost | Handback |
+| --- | ---: | --- | --- |
+| Explicit Stop | 2,653 RPM | Both reached about 2,635 RPM | Both reported Automatic and targets returned to 2,500 RPM |
+| Heartbeat deliberately withheld | 2,680 RPM | Both reached about 2,670 RPM | The helper confirmed release after 4.14 seconds. Both reported Automatic and targets returned to 2,500 RPM |
+
+The controller reported manual mode before it exposed the updated target. Version 0.3.1 could give up on the first stale reading. The revised helper checks readings for up to 450 ms without repeating a boost write. If it cannot confirm the change, it attempts to restore automatic mode. Measured speeds take time to settle after the target changes.
+
+These tests exercised the helper directly. They do not validate the entire menu flow, sustained sessions, forced helper termination or other Macs. [Simulated tests](../Tests/ThermalTests.swift) cover additional failure cases.
+
 ## Stop and recover
 
 Choose **Stop boost** and check for the return-to-macOS confirmation. The [watchdog](../Helper/Session.swift) also attempts to restore automatic mode on app disconnect, a four-second heartbeat timeout, expiration, lost valid telemetry, serious or critical pressure or a failed write. The app requests a stop before sleep and on normal quit. A lost reply is not confirmation of handback.
@@ -62,4 +81,4 @@ If the helper is killed, the driver hangs or firmware refuses the reset, automat
 
 ## References
 
-[MacFanControl](https://github.com/raminsharifi/MacFanControl) was a useful reference for sensor filtering and the variation between Apple Silicon machines. See also the community [SMC key notes](https://github.com/sebhildebrandt/macos-smc/blob/main/docs/smc-keys.md) and [SMC protocol description](https://github.com/yolo-labz/fand/blob/main/docs/SMC-PROTOCOL.md). The implementation here is independent Swift code. These projects do not endorse or certify it.
+[FanBar](https://github.com/helson-lin/FanBar) informed the menu bar use case and review of fan behavior. GPU Coordinator uses its own Swift implementation and includes no FanBar code or assets. [MacFanControl](https://github.com/raminsharifi/MacFanControl) was a useful reference for sensor filtering and the variation between Apple Silicon machines. See also the community [SMC key notes](https://github.com/sebhildebrandt/macos-smc/blob/main/docs/smc-keys.md) and [SMC protocol description](https://github.com/yolo-labz/fand/blob/main/docs/SMC-PROTOCOL.md). The implementation here is independent Swift code. These projects do not endorse or certify it.

@@ -23,6 +23,7 @@ func runLoop(_ action:@escaping ()->Void) {
 
 final class AppDelegate:NSObject, NSApplicationDelegate, NSPopoverDelegate {
     var item:NSStatusItem!
+    private var statusIcon = "cpu"
     let popover = NSPopover()
     var controller:Controller!
     var host:NSHostingController<Panel>!
@@ -43,6 +44,7 @@ final class AppDelegate:NSObject, NSApplicationDelegate, NSPopoverDelegate {
             button.action = #selector(toggle)
             button.image = NSImage(systemSymbolName:"cpu",accessibilityDescription:"GPU Coordinator")
             button.imagePosition = .imageLeading
+            button.font = .monospacedDigitSystemFont(ofSize:12,weight:.medium)
             button.toolTip = "GPU Coordinator"
         }
         if preview {
@@ -60,6 +62,8 @@ final class AppDelegate:NSObject, NSApplicationDelegate, NSPopoverDelegate {
             controller.snap.status["llama"] = "Idle · observed"
             var hw = HardwareSample(temperatures:[68,72,76,78],fans:[1480,1490],fanCount:2)
             hw.canBoost = true
+            hw.fanModes = [0,0]
+            hw.fanTargets = [1500,1500]
             controller.snap.cooling = CoolingStatus(pressure:.nominal,hardware:hw)
             if args.contains("--thermal") || args.contains("--fans") {
                 controller.thermalOpen = true
@@ -76,8 +80,22 @@ final class AppDelegate:NSObject, NSApplicationDelegate, NSPopoverDelegate {
         }
         activity = ProcessInfo.processInfo.beginActivity(options:[.userInitiatedAllowingIdleSystemSleep],reason:"Update active GPU client budgets")
         controller.onTick = { [weak self] snap in
-            self?.item.button?.title = snap.load.map { " \($0)%" } ?? ""
-            self?.item.button?.font = .monospacedDigitSystemFont(ofSize:12,weight:.medium)
+            guard let self, let button = self.item.button else { return }
+            let hw = snap.cooling?.hardware ?? HardwareSample()
+            let display = self.controller.readout
+            let label = display.title(load:snap.load,hardware:hw)
+            let tip = MenuReadout.details(snap)
+            let icon = display == .fans && hw.fanCount != 0 ? "fanblades" : "cpu"
+            if self.statusIcon != icon {
+                self.statusIcon = icon
+                button.image = NSImage(systemSymbolName:icon,accessibilityDescription:"GPU Coordinator")
+            }
+            let title = label.isEmpty ? "" : " " + label
+            if button.title != title { button.title = title }
+            if button.toolTip != tip {
+                button.toolTip = tip
+                button.setAccessibilityLabel(tip.replacingOccurrences(of:"\n",with:", "))
+            }
         }
         runLoop { [weak self] in self?.controller.refresh() }
     }

@@ -4,7 +4,7 @@ import Darwin
 // The unprivileged app sends only a bounded percentage, zero (automatic) or stop.
 // Independent wall-clock and monotonic deadlines also cover sleep and clock changes.
 func serveBoost(_ fd:Int32, device:FanDevice, timeout:Double = BoostLink.expiry,
-                maxAge:Double = BoostLink.maximum, allowed:()->Bool) -> BoostReply {
+                maxAge:Double = BoostLink.maximum, stopReason:()->BoostReply?) -> BoostReply {
     let guardrail = FanGuard(device)
     let start = ProcessInfo.processInfo.systemUptime
     let began = Date()
@@ -20,10 +20,10 @@ func serveBoost(_ fd:Int32, device:FanDevice, timeout:Double = BoostLink.expiry,
               uptime-start < maxAge, now.timeIntervalSince(began) < maxAge else { break }
         var byte:UInt8 = 0
         guard recv(fd,&byte,1,0) == 1, byte != BoostLink.stop else { break }
-        guard allowed() else { reason = .refused; break }
+        if let stop = stopReason() { reason = stop; break }
         let wasActive = guardrail.controlling
         let requested = uptime < allowNext ? 0 : Int(byte)
-        guard guardrail.apply(requested) else { reason = .refused; break }
+        guard guardrail.apply(requested) else { reason = guardrail.failure; break }
         if !guardrail.controlling && wasActive { allowNext = uptime + 15 }
         let reply:BoostReply = guardrail.controlling ? .active : .waiting
         guard BoostLink.send(reply.rawValue,fd) else { break }

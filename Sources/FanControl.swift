@@ -56,15 +56,22 @@ struct FanState: Equatable {
 }
 
 protocol FanDevice: AnyObject {
+    var writeFailure: BoostReply? { get }
     func states() -> [FanState]?
     func mode(_ index:Int, manual:Bool) -> Bool
     func target(_ index:Int, rpm:Int) -> Bool
+}
+
+extension FanDevice {
+    var writeFailure: BoostReply? { nil }
 }
 
 // Only own a fan after seeing it in automatic mode. Never fight a reclaimed fan,
 // lower an existing target, or write any chipset's thermal-manager override flag.
 final class FanGuard {
     private let device: FanDevice
+    private(set) var failure = BoostReply.refused
+    private var pending = Set<Int>()
     private var owned = Set<Int>()
     private var lastRequest = [Int:Int]()
     private var previous: [FanState]?
@@ -77,13 +84,23 @@ final class FanGuard {
             if owned.isEmpty { return true }
             // A firmware handback may already have released one of our fans.
             if let rows = device.states() {
-                for row in rows where row.mode == 0 { owned.remove(row.index); lastRequest[row.index] = nil }
+                for row in rows where row.mode == 0 && !pending.contains(row.index) { owned.remove(row.index); lastRequest[row.index] = nil }
             }
             for index in owned.sorted() {
-                _ = device.mode(index,manual:false)
+                if device.mode(index,manual:false) { pending.remove(index) }
             }
-            if let rows = device.states() {
-                for row in rows where row.mode == 0 { owned.remove(row.index); lastRequest[row.index] = nil }
+            // Two fresh observations avoid mistaking the previous automatic
+            // sample for a completed handback immediately after a transition.
+            if let first = device.states() {
+                usleep(45_000)
+                if let second = device.states() {
+                    for row in second where row.mode == 0 &&
+                        first.contains(where: { $0.index == row.index && $0.mode == 0 }) {
+                        owned.remove(row.index)
+                        pending.remove(row.index)
+                        lastRequest[row.index] = nil
+                    }
+                }
             }
             if !owned.isEmpty { usleep(100000) }
         }
@@ -91,6 +108,7 @@ final class FanGuard {
     }
 
     func apply(_ percent:Int) -> Bool {
+        failure = .refused
         guard percent == 0 || (40...100).contains(percent), let rows = device.states(),
               (1...8).contains(rows.count), rows.allSatisfy(\.valid),
               rows.map(\.index) == Array(0..<rows.count),
@@ -102,6 +120,7 @@ final class FanGuard {
         }
         previous = rows
         if percent == 0 { return restore() }
+        var changed = false
         for fan in rows {
             let goal = fan.low + (fan.high-fan.low)*percent/100
             let i = fan.index
@@ -114,22 +133,49 @@ final class FanGuard {
             } else {
                 guard goal > max(fan.target,fan.actual)+35 else { continue }
                 owned.insert(i) // A write that reports an error may still have taken effect.
-                guard device.mode(i,manual:true) else { _ = restore(); return false }
+                pending.insert(i)
+                guard device.mode(i,manual:true) else {
+                    failure = device.writeFailure ?? .modeDenied
+                    _ = restore(); return false
+                }
             }
-            guard device.target(i,rpm:goal) else { _ = restore(); return false }
-            lastRequest[i] = goal
-        }
-        guard let readback = device.states(), readback.count == rows.count else { _ = restore(); return false }
-        for fan in readback where owned.contains(fan.index) {
-            guard fan.mode == 1, let target = lastRequest[fan.index], abs(fan.target-target) <= 75 else {
+            guard device.target(i,rpm:goal) else {
+                failure = device.writeFailure ?? .targetDenied
                 _ = restore(); return false
             }
+            changed = true
+            lastRequest[i] = goal
         }
-        return true
+        guard changed else { return true }
+        // The controller may continue reporting the prior sample just after
+        // accepting a write. Poll readback only. Never reassert a manual mode.
+        let deadline = ProcessInfo.processInfo.systemUptime + 0.45
+        repeat {
+            guard let live = device.states(), live.count == rows.count,
+                  live.map(\.index) == rows.map(\.index), live.allSatisfy(\.valid) else {
+                failure = .readbackFailed
+                break
+            }
+            if !owned.allSatisfy({ live[$0].mode == 1 }) {
+                failure = .modeUnconfirmed
+            } else if !owned.allSatisfy({ i in lastRequest[i].map { abs(live[i].target-$0) <= 75 } ?? false }) {
+                failure = .targetUnconfirmed
+            } else {
+                pending.removeAll()
+                return true
+            }
+            usleep(25_000)
+        } while ProcessInfo.processInfo.systemUptime < deadline
+        _ = restore()
+        return false
     }
 }
 
-enum BoostReply: UInt8 { case waiting = 1, active = 2, released = 3, refused = 4, restoreFailed = 5 }
+enum BoostReply: UInt8 {
+    case waiting = 1, active = 2, released = 3, refused = 4, restoreFailed = 5
+    case modeDenied = 6, targetDenied, modeUnconfirmed, targetUnconfirmed, readbackFailed
+    case firmwareDenied, permissionDenied, thermalStop, sensorStop
+}
 enum BoostLink {
     static let stop: UInt8 = 255
     static let expiry = 4.0

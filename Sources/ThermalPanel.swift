@@ -90,11 +90,6 @@ struct ThermalPanel: View {
     var hw:HardwareSample { status.hardware }
     var policy:ThermalPolicy { model.thermal }
     var fan:BoostSettings { model.fanSettings }
-    var fanLabel:String {
-        if hw.fanCount == 0 { return "No fans reported" }
-        if hw.fans.isEmpty { return "RPM unavailable" }
-        return hw.fans.map(String.init).joined(separator:"  /  ") + " RPM"
-    }
     var body: some View {
         VStack(alignment:.leading,spacing:12) {
             HStack {
@@ -111,12 +106,25 @@ struct ThermalPanel: View {
                     metric("PRESSURE",status.pressure.rawValue)
                 }
                 Divider()
-                HStack {
-                    Image(systemName:"fanblades").foregroundColor(mint)
-                    Text(fanLabel).monospacedDigit()
-                    Spacer()
-                    Text("\(hw.channels) GPU readings").foregroundColor(muted)
-                }.font(.system(size:12))
+                if hw.fans.isEmpty {
+                    Text(hw.fanCount == 0 ? "No fans reported" : "Fan speed unavailable")
+                        .font(.caption).foregroundColor(muted)
+                } else {
+                    ForEach(hw.fans.indices,id:\.self) { index in
+                        HStack(spacing:6) {
+                            Image(systemName:"fanblades").foregroundColor(mint)
+                            Text("Fan \(index+1)").foregroundColor(muted)
+                            Text("\(hw.fans[index]) RPM").monospacedDigit().fontWeight(.semibold)
+                            Spacer()
+                            if let target = hw.target(index) {
+                                Text("Target \(target)").monospacedDigit().foregroundColor(muted)
+                            }
+                            if let mode = hw.owner(index) {
+                                Text(mode).foregroundColor(mode == "Automatic" ? mint : .orange)
+                            }
+                        }.font(.system(size:12))
+                    }
+                }
             }.padding(13).background(RoundedRectangle(cornerRadius:12).fill(.white.opacity(0.06)))
             #if ENABLE_FAN_BOOST
             Picker("Controls",selection:$model.fanTab) {
@@ -137,11 +145,11 @@ struct ThermalPanel: View {
             if model.fanTab { fans } else { pacing }
             #else
             pacing
-            caption("macOS controls fan speed. This build only reads hardware sensors.")
+            caption("This edition reads fan speed and leaves the controls unchanged.")
             #endif
             if !model.message.isEmpty { Text(model.message).font(.caption).foregroundColor(.orange) }
             caption(hw.channels > 0 ?
-                "Average is calculated across valid GPU readings. The orange marker on a curve shows the current reading." :
+                "Average uses \(hw.channels) GPU readings. The orange line marks the current temperature." :
                 "GPU temperature unavailable. Active pacing profiles still respond to macOS thermal pressure.")
         }
     }
