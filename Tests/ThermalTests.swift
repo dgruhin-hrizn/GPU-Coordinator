@@ -46,8 +46,8 @@ final class SimulatedFans: FanDevice {
         var pair = hw
         pair.fanTargets = [1500,1600]
         pair.fanModes = [0,1]
-        precondition(MenuReadout.combined.title(load:98,hardware:pair) == "98%  ·  1200 / 1250 RPM")
-        precondition(MenuReadout.detailed.title(load:98,hardware:pair) == "98%  ·  78°C  ·  1200 / 1250 RPM")
+        precondition(MenuReadout.combined.title(load:98,hardware:pair) == "1200 / 1250 RPM  ·  98%")
+        precondition(MenuReadout.detailed.title(load:98,hardware:pair) == "1200 / 1250 RPM  ·  98%  ·  78°C")
         precondition(MenuReadout.compact.title(load:nil,hardware:pair) == "1250 RPM")
         precondition(MenuReadout.fans.title(load:98,hardware:pair) == "1200 / 1250 RPM")
         precondition(MenuReadout.gpu.title(load:98,hardware:pair) == "98%")
@@ -56,16 +56,22 @@ final class SimulatedFans: FanDevice {
         precondition(MenuReadout.fans.title(load:nil,hardware:partial) == "— RPM")
         let single = HardwareSample(fans:[1320],fanCount:1)
         precondition(MenuReadout.fans.title(load:40,hardware:single) == "1320 RPM")
+        precondition(MenuReadout.cpuGPU.title(load:82,cpuLoad:7,hardware:pair) == "CPU 7%  ·  GPU 82%")
+        precondition(MenuReadout.cpuGPUFans.title(load:82,cpuLoad:7,hardware:pair) == "1200 / 1250 RPM  ·  CPU 7%  ·  GPU 82%")
+        precondition(MenuReadout.cpuGPUFans.title(load:nil,hardware:air) == "CPU —  ·  GPU —")
+        precondition(MenuReadout.combined.title(load:98,hardware:HardwareSample(fanCount:2)) == "— RPM  ·  98%")
+        precondition(!MenuReadout.cpuGPU.showsFans && MenuReadout.cpuGPUFans.showsFans)
         for display in MenuReadout.allCases {
             let room = display.reservedTitle(fans:2)
             for speed in [0,999,1000,2499,3625,9999,10000] {
                 let reading = HardwareSample(temperatures:[100],fans:[speed,speed],fanCount:2)
-                precondition(display.title(load:100,hardware:reading).count <= room.count)
+                precondition(display.title(load:100,cpuLoad:100,hardware:reading).count <= room.count)
             }
         }
         var info = Snapshot()
         info.cooling = CoolingStatus(hardware:pair)
-        let tip = MenuReadout.details(info)
+        let tip = MenuReadout.details(info,cpuLoad:31)
+        precondition(tip.contains("CPU load 31%"))
         precondition(tip.contains("Fan 1 · 1200 RPM · Automatic · Target 1500"))
         precondition(tip.contains("Fan 2 · 1250 RPM · Manual · Target 1600"))
         precondition(pair.owner(2) == nil && single.target(0) == nil)

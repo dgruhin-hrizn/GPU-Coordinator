@@ -1,6 +1,6 @@
-# Verify Hot Load 0.4.2
+# Verify Hot Load 0.4.3
 
-Get one app from [the 0.4.2 release](https://github.com/dgruhin-hrizn/Hot-Load/releases/tag/v0.4.2). Both apps are signed by **HORIZN INC**, Team ID `K5K2SPTZVV`, and notarized by Apple. Both contain an app named Hot Load. Choose Standard unless you specifically want to try [experimental fan control](Thermals.md).
+Get one app from [the 0.4.3 release](https://github.com/dgruhin-hrizn/Hot-Load/releases/tag/v0.4.3). Both apps are signed by **HORIZN INC**, Team ID `K5K2SPTZVV`, and notarized by Apple. Both contain an app named Hot Load. Choose Standard unless you specifically want to try [experimental fan control](Thermals.md).
 
 ## Check the publisher on your Mac
 
@@ -29,7 +29,7 @@ For all files, use an empty directory and a current authenticated [GitHub CLI](h
 ```sh
 set -e
 repo=dgruhin-hrizn/Hot-Load
-v=0.4.2
+v=0.4.3
 gh release download "v$v" --repo "$repo" --pattern "Hot-Load-$v-*"
 for file in "Hot-Load-$v-source.zip" "Hot-Load-$v-SHA256SUMS.txt"; do
   gh attestation verify "$file" --repo "$repo" \

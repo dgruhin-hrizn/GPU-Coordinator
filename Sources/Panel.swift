@@ -12,6 +12,7 @@ final class Controller: ObservableObject {
     @Published var policy: Policy
     @Published var snap = Snapshot()
     private var usage = CPUUsage()
+    private(set) var cpuLoad: Int?
     @Published var cpuHistory: [Int] = []
     @Published var history: [Int] = []
     @Published var message = ""
@@ -106,14 +107,18 @@ final class Controller: ObservableObject {
             }
             let now = try engine.tick(policy)
             boost.tick(now,policy:thermal,settings:fanSettings)
-            if now != snap { snap = now; onTick?(now) }
+            let snapshotChanged = now != snap
+            if snapshotChanged { snap = now }
+            let previousCPU = cpuLoad
             if Date().timeIntervalSince(lastPoint) >= 1 {
-                if let load = usage.sample() { cpuHistory = Array((cpuHistory + [load]).suffix(60)) }
+                cpuLoad = usage.sample()
+                if let load = cpuLoad { cpuHistory = Array((cpuHistory + [load]).suffix(60)) }
                 if let load = now.load {
                     history = Array((history + [load]).suffix(60))
                 }
                 lastPoint = Date()
             }
+            if snapshotChanged || cpuLoad != previousCPU { onTick?(snap) }
         } catch { message = error.localizedDescription }
     }
     func chooseIncludedApp() {

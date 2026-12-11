@@ -110,9 +110,9 @@ final class AppDelegate:NSObject, NSApplicationDelegate, NSPopoverDelegate {
             guard let self, !self.panelOpen, let button = self.item.button else { return }
             let hw = snap.cooling?.hardware ?? HardwareSample()
             let display = self.controller.readout
-            let label = display.title(load:snap.load,hardware:hw)
-            let tip = MenuReadout.details(snap)
-            self.menuFan?.update(rpm:display == .gpu ? nil : hw.fans.max(), enabled:self.controller.animateFan)
+            let label = display.title(load:snap.load,cpuLoad:self.controller.cpuLoad,hardware:hw)
+            let tip = MenuReadout.details(snap,cpuLoad:self.controller.cpuLoad)
+            self.menuFan?.update(rpm:display.showsFans ? hw.fans.max() : nil, enabled:self.controller.animateFan)
             if let count = hw.fanCount { self.knownFans = count }
             // Anchor the popover to a stable width even at 9/10/100% and 999/1000 RPM.
             let columns = display.reservedTitle(fans:self.knownFans)

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.4.3 · December 11, 2026
+
+- Added CPU and GPU menu bar readings, with an optional fan RPM display. The animated fan sits beside the RPM reading.
+
 ## 0.4.2 · December 11, 2026
 
 - Renamed the app and repository to Hot Load. Keeps the macOS bundle identifier and local settings paths for compatibility.

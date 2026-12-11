@@ -34,8 +34,8 @@ struct SettingsPanel: View {
                 }
                 Divider().padding(.vertical,4)
                 Toggle("Animate fan",isOn:$model.animateFan).toggleStyle(.switch).controlSize(.small)
-                    .frame(maxWidth:.infinity,alignment:.leading).disabled(model.readout == .gpu)
-                    .help("Animate the icon using measured speed. GPU only and macOS Reduce Motion keep the icon still.")
+                    .frame(maxWidth:.infinity,alignment:.leading).disabled(!model.readout.showsFans)
+                    .help("Animate the fan beside the RPM reading. macOS Reduce Motion keeps the icon still.")
             }.padding(12).background(RoundedRectangle(cornerRadius:12).fill(.white.opacity(0.055)))
             Text("Changes are saved immediately. The menu bar refreshes when you close this panel.")
                 .font(.system(size:12)).foregroundColor(muted).fixedSize(horizontal:false,vertical:true)

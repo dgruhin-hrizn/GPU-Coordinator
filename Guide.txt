@@ -1,10 +1,10 @@
-Hot Load for Apple Silicon   /   0.4.2
+Hot Load for Apple Silicon   /   0.4.3
 
 START HERE
 
 Hover over controls for instructions. Start with Auto and use Engines to add a trusted local server. Open Thermals to inspect temperatures, fan speeds and control modes. The back arrow returns to priorities.
 
-The menu bar shows GPU load and measured fan speeds when available. Hover for fan targets, control modes and temperatures. Open the gear menu → Menu bar to choose a shorter display, just the fan speeds, GPU only, or a view with GPU average temperature. Reading speeds requires no administrator access. The fan icon follows the fastest measured speed at a reduced visual rate. Choose Gear → Menu bar → Animate fan to pause it. Reduce Motion also stops animation.
+Use Gear → Menu bar → CPU, GPU and fan speeds to see both system loads beside fan RPM. Choose CPU and GPU load for the two percentages alone. Hover for CPU and GPU load, fan targets, control modes and temperatures. Reading speeds requires no administrator access. The fan icon sits beside the RPM reading and follows the fastest measured speed at a reduced visual rate. Choose Gear → Menu bar → Animate fan to pause it. Reduce Motion also stops animation.
 
 Click the menu bar item to see a one-minute graph of overall utilization for the selected resource. It cannot tell you how much GPU time each app used.
 

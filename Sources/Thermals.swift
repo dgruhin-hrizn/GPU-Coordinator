@@ -220,26 +220,36 @@ enum MenuReadout: String, CaseIterable {
     case compact = "GPU and fastest fan"
     case fans = "Fan speeds only"
     case gpu = "GPU only"
+    case cpuGPU = "CPU and GPU load"
+    case cpuGPUFans = "CPU, GPU and fan speeds"
+
+    var showsFans: Bool { self != .gpu && self != .cpuGPU }
+
+    private var showsCPU: Bool { self == .cpuGPU || self == .cpuGPUFans }
 
     // Reading the tachometers does not require the fan control helper.
-    func title(load: Int?, hardware: HardwareSample) -> String {
+    func title(load: Int?, cpuLoad: Int? = nil, hardware: HardwareSample) -> String {
         let gpu = load.map { "\($0)%" }
         let values = hardware.fans
         var parts = [String]()
-        if self != .fans || hardware.fanCount == 0 {
-            if let gpu { parts.append(gpu) }
-        }
-        if self == .detailed, let degrees = hardware.average {
-            parts.append("\(Int(degrees.rounded()))°C")
-        }
-        if self != .gpu, hardware.fanCount != 0 {
+        // The status button places its fan image before the title.
+        if showsFans, hardware.fanCount != 0 {
             if let fastest = values.max() {
                 let rpm = self == .compact || values.count > 2 ?
                     "\(fastest)" : values.map(String.init).joined(separator:" / ")
                 parts.append(rpm + " RPM")
-            } else if self == .fans {
+            } else {
                 parts.append("— RPM")
             }
+        }
+        if showsCPU {
+            parts.append("CPU " + (cpuLoad.map { "\($0)%" } ?? "—"))
+            parts.append("GPU " + (gpu ?? "—"))
+        } else if self != .fans || hardware.fanCount == 0 {
+            if let gpu { parts.append(gpu) }
+        }
+        if self == .detailed, let degrees = hardware.average {
+            parts.append("\(Int(degrees.rounded()))°C")
         }
         return parts.joined(separator:"  ·  ")
     }
@@ -247,11 +257,12 @@ enum MenuReadout: String, CaseIterable {
     func reservedTitle(fans: Int) -> String {
         let count = max(0,min(8,fans))
         let sample = HardwareSample(temperatures:[100],fans:Array(repeating:10000,count:count),fanCount:count)
-        return title(load:100,hardware:sample)
+        return title(load:100,cpuLoad:100,hardware:sample)
     }
 
-    static func details(_ snapshot: Snapshot) -> String {
+    static func details(_ snapshot: Snapshot, cpuLoad: Int? = nil) -> String {
         var lines = ["Hot Load"]
+        if let cpuLoad { lines.append("CPU load \(cpuLoad)%") }
         if let load = snapshot.load { lines.append("GPU load \(load)%") }
         if let status = snapshot.cooling {
             let h = status.hardware
