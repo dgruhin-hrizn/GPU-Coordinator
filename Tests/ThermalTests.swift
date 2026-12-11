@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 import Darwin
 
@@ -46,26 +47,40 @@ final class SimulatedFans: FanDevice {
         var pair = hw
         pair.fanTargets = [1500,1600]
         pair.fanModes = [0,1]
-        precondition(MenuReadout.combined.title(load:98,hardware:pair) == "1200 / 1250 RPM  ·  98%")
-        precondition(MenuReadout.detailed.title(load:98,hardware:pair) == "1200 / 1250 RPM  ·  98%  ·  78°C")
-        precondition(MenuReadout.compact.title(load:nil,hardware:pair) == "1250 RPM")
-        precondition(MenuReadout.fans.title(load:98,hardware:pair) == "1200 / 1250 RPM")
-        precondition(MenuReadout.gpu.title(load:98,hardware:pair) == "98%")
-        precondition(MenuReadout.fans.title(load:32,hardware:air) == "32%")
-        let partial = HardwareSample(fans:[1320],fanCount:2)
-        precondition(MenuReadout.fans.title(load:nil,hardware:partial) == "— RPM")
+        func title(_ display: MenuReadout, load: Int?, cpu: Int? = nil, hardware: HardwareSample) -> String {
+            display.columns(load:load,cpuLoad:cpu,hardware:hardware).map(\.text).joined()
+        }
+        precondition(title(.combined,load:98,hardware:pair) == "1200 / 1250 RPM  ·  98%")
+        precondition(title(.detailed,load:98,hardware:pair) == "1200 / 1250 RPM  ·  98%  ·  78°C")
+        precondition(title(.compact,load:nil,hardware:pair) == "1250 RPM  ·  —")
+        precondition(title(.fans,load:98,hardware:pair) == "1200 / 1250 RPM")
+        precondition(title(.gpu,load:98,hardware:pair) == "98%")
+        precondition(title(.fans,load:32,hardware:air) == "— / — RPM")
         let single = HardwareSample(fans:[1320],fanCount:1)
-        precondition(MenuReadout.fans.title(load:40,hardware:single) == "1320 RPM")
-        precondition(MenuReadout.cpuGPU.title(load:82,cpuLoad:7,hardware:pair) == "CPU 7%  ·  GPU 82%")
-        precondition(MenuReadout.cpuGPUFans.title(load:82,cpuLoad:7,hardware:pair) == "1200 / 1250 RPM  ·  CPU 7%  ·  GPU 82%")
-        precondition(MenuReadout.cpuGPUFans.title(load:nil,hardware:air) == "CPU —  ·  GPU —")
-        precondition(MenuReadout.combined.title(load:98,hardware:HardwareSample(fanCount:2)) == "— RPM  ·  98%")
+        precondition(title(.fans,load:40,hardware:single) == "1320 / — RPM")
+        precondition(title(.cpuGPU,load:82,cpu:7,hardware:pair) == "CPU 7%  ·  GPU 82%")
+        precondition(title(.cpuGPUFans,load:82,cpu:7,hardware:pair) == "1200 / 1250 RPM  ·  CPU 7%  ·  GPU 82%")
+        precondition(title(.cpuGPUFans,load:nil,hardware:air) == "— / — RPM  ·  CPU —  ·  GPU —")
+        precondition(title(.cpuGPUThermals,load:82,cpu:7,hardware:pair) ==
+                     "1200 / 1250 RPM  ·  CPU 7%  ·  GPU 82%  ·  78°C")
+        precondition(title(.cpuGPUThermals,load:nil,hardware:air) == "— / — RPM  ·  CPU —  ·  GPU —  ·  —")
         precondition(!MenuReadout.cpuGPU.showsFans && MenuReadout.cpuGPUFans.showsFans)
+
         for display in MenuReadout.allCases {
-            let room = display.reservedTitle(fans:2)
-            for speed in [0,999,1000,2499,3625,9999,10000] {
-                let reading = HardwareSample(temperatures:[100],fans:[speed,speed],fanCount:2)
-                precondition(display.title(load:100,cpuLoad:100,hardware:reading).count <= room.count)
+            let empty = display.columns(load:nil,cpuLoad:nil,hardware:HardwareSample())
+            let held = MenuBarLayout(empty)
+            let fanSpeeds = [0,9,10,99,100,999,1_000,9_999,10_000,20_000]
+            let samples = [air,single,HardwareSample(temperatures:[120],fans:[20_000,999,1_000],fanCount:3)] +
+                fanSpeeds.map { HardwareSample(fans:[$0,$0],fanCount:2) }
+            for readings in samples {
+                for load in [nil,0,9,10,99,100] {
+                    let columns = display.columns(load:load,cpuLoad:load,hardware:readings)
+                    let layout = MenuBarLayout(columns)
+                    precondition(held.frames == layout.frames && held.statusItemWidth == layout.statusItemWidth)
+                    precondition(zip(columns,layout.frames).allSatisfy { column, frame in
+                        (column.text as NSString).size(withAttributes:[.font:MenuBarLayout.font]).width <= frame.width
+                    })
+                }
             }
         }
         var info = Snapshot()

@@ -16,16 +16,16 @@ Hot Load is a menu bar app for sharing CPU and GPU time on Apple Silicon. Give a
 
 > **Before you install**
 >
-> Monitoring works as soon as you open the app. To share GPU time, at least one workload needs a pacing adapter. Version 0.4.3 comes in two editions, both Developer ID signed by **HORIZN INC** and notarized by Apple. Neither has analytics or a cloud backend. You can [review and build it locally](Docs/Verification.md#build-and-inspect-locally). Development used substantial AI assistance. There has been no independent security audit.
+> Monitoring works as soon as you open the app. To share GPU time, at least one workload needs a pacing adapter. Version 0.4.4 comes in two editions, both Developer ID signed by **HORIZN INC** and notarized by Apple. Neither has analytics or a cloud backend. You can [review and build it locally](Docs/Verification.md#build-and-inspect-locally). Development used substantial AI assistance. There has been no independent security audit.
 
 Hot Load was previously called GPU Coordinator. Existing settings and adapter connections carry over.
 
 ## Choose one download
 
-| [Release 0.4.3](https://github.com/dgruhin-hrizn/Hot-Load/releases/tag/v0.4.3) | What it includes |
+| [Release 0.4.4](https://github.com/dgruhin-hrizn/Hot-Load/releases/tag/v0.4.4) | What it includes |
 | --- | --- |
-| [Standard for Apple Silicon](https://github.com/dgruhin-hrizn/Hot-Load/releases/download/v0.4.3/Hot-Load-0.4.3-macOS-arm64.zip) | Recommended. Workload priorities, adaptive pacing, temperatures and fan RPM. No privileged helper or administrator prompt. |
-| [Fan Boost for Apple Silicon](https://github.com/dgruhin-hrizn/Hot-Load/releases/download/v0.4.3/Hot-Load-0.4.3-Fan-Boost-macOS-arm64.zip) | All standard features plus experimental fixed RPM holds and temperature curves. Requires administrator approval only when starting boost. Fixed holds have simulation coverage. Short curve handback tests passed on one M5 Ultra Mac Studio. [Read the safety limits first](Docs/Thermals.md#experimental-fan-boost). |
+| [Standard for Apple Silicon](https://github.com/dgruhin-hrizn/Hot-Load/releases/download/v0.4.4/Hot-Load-0.4.4-macOS-arm64.zip) | Recommended. Workload priorities, adaptive pacing, temperatures and fan RPM. No privileged helper or administrator prompt. |
+| [Fan Boost for Apple Silicon](https://github.com/dgruhin-hrizn/Hot-Load/releases/download/v0.4.4/Hot-Load-0.4.4-Fan-Boost-macOS-arm64.zip) | All standard features plus experimental fixed RPM holds and temperature curves. Requires administrator approval only when starting boost. Fixed holds have simulation coverage. Short curve handback tests passed on one M5 Ultra Mac Studio. [Read the safety limits first](Docs/Thermals.md#experimental-fan-boost). |
 
 [Verify the ZIP and publisher](Docs/Verification.md), extract the app and drag **Hot Load.app** to **Applications**. Open it from there and look for a fan or chip in the menu bar. Both editions keep the same settings and launch with boost off.
 
@@ -37,17 +37,17 @@ Hot Load was previously called GPU Coordinator. Existing settings and adapter co
 
 ## The menu bar
 
-<p><img src="Docs/menu-bar.gif" width="302" alt="Animated fan beside 1480 and 1490 RPM, with 31 percent CPU and 82 percent GPU load"></p>
+<p><img src="Docs/menu-bar.gif" width="393" alt="Animated fan beside 1480 and 1490 RPM, with 31 percent CPU load, 82 percent GPU load, and 74 degrees Celsius"></p>
 
 The CPU and GPU percentages show system-wide load. The fan icon sits beside the measured speeds in RPM. It follows the faster fan at a reduced visual speed. The animation uses Hot Load’s fan icon and simulated readings.
 
 - **Hover** over the icon for temperatures, pressure, fan targets and control modes. Click to open the panel. Hover over any mode, profile or priority slider to learn what it does before changing it.
-- **Gear → Menu bar** lets you show **CPU, GPU and fan speeds** or **CPU and GPU load**. The other layouts include GPU load, the fastest fan, fan speeds alone, or average GPU temperature. The menu reserves space for changing digits to keep the panel steady.
+- **Gear → Menu bar** offers **CPU, GPU, temperature and fans** for CPU load, GPU load, GPU average temperature, and fan RPM together. You can also choose **CPU, GPU and fan speeds** or **CPU and GPU load**. The other layouts include GPU load, the fastest fan, fan speeds alone, or average GPU temperature. The icon and readings have fixed positions when numbers gain or lose digits. Dashes occupy the same slots when readings are unavailable.
 - **Animate fan** toggles motion independently of monitoring. macOS Reduce Motion also stops it. A fanless Mac shows a chip and GPU load. Monitoring needs no administrator access.
 
 The gear opens a **Settings page** in the panel. While the panel is open, the menu bar icon and numbers stay still so you can finish changing settings. The live readings inside Thermals, workload pacing and the fan watchdog keep running. Close the panel to see your new menu bar layout.
 
-<p><img src="Docs/settings.png" width="360" alt="Settings with seven display options, the animation switch, priority presets and links to local documentation"></p>
+<p><img src="Docs/settings.png" width="360" alt="Settings with eight display options, the animation switch, priority presets and links to local documentation"></p>
 
 ## Why we built it
 

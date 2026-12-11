@@ -24,8 +24,10 @@ func runLoop(_ action:@escaping ()->Void) {
 final class AppDelegate:NSObject, NSApplicationDelegate, NSPopoverDelegate {
     var item:NSStatusItem!
     private var menuFan: MenuFan?
-    private var lastColumns = ""
-    private var knownFans = 0
+    private var menuLayout: MenuBarLayout?
+    private var menuReadout: MenuReadout?
+    private var menuColumns: [MenuReadout.Column] = []
+    private var menuIcon: NSImage?
     private var panelOpen = false
     let popover = NSPopover()
     var controller:Controller!
@@ -45,9 +47,13 @@ final class AppDelegate:NSObject, NSApplicationDelegate, NSPopoverDelegate {
         if let button = item.button {
             button.target = self
             button.action = #selector(toggle)
-            if !preview { menuFan = MenuFan(button) }
-            button.imagePosition = .imageLeading
-            button.font = .monospacedDigitSystemFont(ofSize:12,weight:.medium)
+            button.imagePosition = .imageOnly
+            if !preview {
+                menuFan = MenuFan { [weak self] image in
+                    self?.menuIcon = image
+                    self?.renderMenuBar()
+                }
+            }
             button.toolTip = "Hot Load"
         }
         if preview {
@@ -110,19 +116,18 @@ final class AppDelegate:NSObject, NSApplicationDelegate, NSPopoverDelegate {
             guard let self, !self.panelOpen, let button = self.item.button else { return }
             let hw = snap.cooling?.hardware ?? HardwareSample()
             let display = self.controller.readout
-            let label = display.title(load:snap.load,cpuLoad:self.controller.cpuLoad,hardware:hw)
+            let columns = display.columns(load:snap.load,cpuLoad:self.controller.cpuLoad,hardware:hw)
+            if self.menuReadout != display {
+                self.menuLayout = MenuBarLayout(columns)
+                self.menuReadout = display
+                if let layout = self.menuLayout { self.item.length = layout.statusItemWidth }
+            }
+            if self.menuColumns != columns {
+                self.menuColumns = columns
+                self.renderMenuBar()
+            }
             let tip = MenuReadout.details(snap,cpuLoad:self.controller.cpuLoad)
             self.menuFan?.update(rpm:display.showsFans ? hw.fans.max() : nil, enabled:self.controller.animateFan)
-            if let count = hw.fanCount { self.knownFans = count }
-            // Anchor the popover to a stable width even at 9/10/100% and 999/1000 RPM.
-            let columns = display.reservedTitle(fans:self.knownFans)
-            if columns != self.lastColumns, let font = button.font {
-                let width = (columns as NSString).size(withAttributes:[.font:font]).width
-                self.item.length = ceil(width) + 36
-                self.lastColumns = columns
-            }
-            let title = label.isEmpty ? "" : " " + label
-            if button.title != title { button.title = title }
             if button.toolTip != tip {
                 button.toolTip = tip
                 button.setAccessibilityLabel(tip.replacingOccurrences(of:"\n",with:", "))
@@ -130,6 +135,11 @@ final class AppDelegate:NSObject, NSApplicationDelegate, NSPopoverDelegate {
         }
         runLoop { [weak self] in self?.controller.refresh() }
     }
+    private func renderMenuBar() {
+        guard let layout = menuLayout, let icon = menuIcon else { return }
+        item.button?.image = layout.image(columns:menuColumns,icon:icon)
+    }
+
     func capture() {
         let view = host.view
         let size = view.fittingSize

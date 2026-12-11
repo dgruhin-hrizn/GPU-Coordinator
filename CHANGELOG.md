@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.4.4 · December 11, 2026
+
+- Fixed the menu bar width and placed the icon, fan readings, CPU, GPU, and temperature in fixed positions. Missing readings use a dash in the same space.
+- Added a menu bar layout with CPU load, GPU load, average GPU temperature, and fan RPM together.
+
 ## 0.4.3 · December 11, 2026
 
 - Added CPU and GPU menu bar readings, with an optional fan RPM display. The animated fan sits beside the RPM reading.

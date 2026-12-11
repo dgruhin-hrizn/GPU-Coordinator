@@ -56,8 +56,8 @@ struct Rotor {
 // independently of the sampling interval and the scheduler's heartbeat.
 final class MenuFan {
     private let images = (0..<Rotor.frames).map(Rotor.image)
-    private let chip = NSImage(systemSymbolName:"cpu",accessibilityDescription:"Hot Load")
-    private weak var button: NSStatusBarButton?
+    private let chip = NSImage(systemSymbolName:"cpu",accessibilityDescription:"Hot Load") ?? NSImage(size:NSSize(width:18,height:18))
+    private let onFrame: (NSImage) -> Void
     private var rotor = Rotor()
     private var timer: Timer?
     private var displayed: Int?
@@ -66,8 +66,8 @@ final class MenuFan {
     private var paused = false
     private var observer: NSObjectProtocol?
 
-    init(_ button: NSStatusBarButton) {
-        self.button = button
+    init(onFrame: @escaping (NSImage) -> Void) {
+        self.onFrame = onFrame
         observer = NSWorkspace.shared.notificationCenter.addObserver(
             forName:NSWorkspace.accessibilityDisplayOptionsDidChangeNotification,
             object:nil,queue:.main) { [weak self] _ in self?.refresh() }
@@ -109,6 +109,6 @@ final class MenuFan {
         let frame = rpm == nil ? -1 : rotor.frame
         guard displayed != frame else { return }
         displayed = frame
-        button?.image = frame < 0 ? chip : images[frame]
+        onFrame(frame < 0 ? chip : images[frame])
     }
 }

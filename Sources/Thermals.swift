@@ -222,42 +222,54 @@ enum MenuReadout: String, CaseIterable {
     case gpu = "GPU only"
     case cpuGPU = "CPU and GPU load"
     case cpuGPUFans = "CPU, GPU and fan speeds"
+    case cpuGPUThermals = "CPU, GPU, temperature and fans"
 
     var showsFans: Bool { self != .gpu && self != .cpuGPU }
 
-    private var showsCPU: Bool { self == .cpuGPU || self == .cpuGPUFans }
+    private var showsCPU: Bool { self == .cpuGPU || self == .cpuGPUFans || self == .cpuGPUThermals }
 
-    // Reading the tachometers does not require the fan control helper.
-    func title(load: Int?, cpuLoad: Int? = nil, hardware: HardwareSample) -> String {
-        let gpu = load.map { "\($0)%" }
-        let values = hardware.fans
-        var parts = [String]()
-        // The status button places its fan image before the title.
-        if showsFans, hardware.fanCount != 0 {
-            if let fastest = values.max() {
-                let rpm = self == .compact || values.count > 2 ?
-                    "\(fastest)" : values.map(String.init).joined(separator:" / ")
-                parts.append(rpm + " RPM")
-            } else {
-                parts.append("— RPM")
-            }
+    struct Column: Equatable {
+        let text: String
+        let reserve: String
+        let trailing: Bool
+
+        init(_ text: String, reserve: String? = nil) {
+            self.text = text
+            self.reserve = reserve ?? text
+            trailing = reserve != nil
         }
-        if showsCPU {
-            parts.append("CPU " + (cpuLoad.map { "\($0)%" } ?? "—"))
-            parts.append("GPU " + (gpu ?? "—"))
-        } else if self != .fans || hardware.fanCount == 0 {
-            if let gpu { parts.append(gpu) }
-        }
-        if self == .detailed, let degrees = hardware.average {
-            parts.append("\(Int(degrees.rounded()))°C")
-        }
-        return parts.joined(separator:"  ·  ")
     }
 
-    func reservedTitle(fans: Int) -> String {
-        let count = max(0,min(8,fans))
-        let sample = HardwareSample(temperatures:[100],fans:Array(repeating:10000,count:count),fanCount:count)
-        return title(load:100,cpuLoad:100,hardware:sample)
+    func columns(load: Int?, cpuLoad: Int?, hardware: HardwareSample) -> [Column] {
+        let divider = Column("  ·  ")
+        let percent = { (value: Int?) in value.map { "\($0)%" } ?? "—" }
+        let rpm = { (value: Int?) in value.map(String.init) ?? "—" }
+        var result: [Column] = []
+        if showsFans {
+            if self == .compact {
+                result.append(Column(rpm(hardware.fans.max()),reserve:"10000"))
+            } else {
+                let multiple = hardware.fans.count <= 2
+                result.append(Column(rpm(multiple ? hardware.fans.first : hardware.fans.max()),reserve:"10000"))
+                result.append(Column(" / "))
+                let second = multiple ? hardware.fans.dropFirst().first : nil
+                result.append(Column(rpm(second),reserve:"10000"))
+            }
+            result.append(Column(" RPM"))
+        }
+        if showsCPU {
+            if showsFans { result.append(divider) }
+            result += [Column("CPU "), Column(percent(cpuLoad),reserve:"100%"), divider,
+                       Column("GPU "), Column(percent(load),reserve:"100%")]
+        } else if self != .fans {
+            if showsFans { result.append(divider) }
+            result.append(Column(percent(load),reserve:"100%"))
+        }
+        if self == .detailed || self == .cpuGPUThermals {
+            let temperature = hardware.average.map { "\(Int($0.rounded()))°C" } ?? "—"
+            result += [divider, Column(temperature,reserve:"100°C")]
+        }
+        return result
     }
 
     static func details(_ snapshot: Snapshot, cpuLoad: Int? = nil) -> String {
