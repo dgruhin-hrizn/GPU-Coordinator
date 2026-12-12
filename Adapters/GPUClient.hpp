@@ -18,7 +18,7 @@ class Client {
     using Clock = std::chrono::steady_clock;
     std::string id, root;
     int fd = -1, cached = 100, tokens = 0;
-    double debt = 0, refresh = 0, nextPulse = 0, rateStart = 0;
+    double debt = 0, refresh = 0, nextPulse = 0, nextPause = 0, rateStart = 0;
     static double wall() {
         return std::chrono::duration<double>(std::chrono::system_clock::now().time_since_epoch()).count();
     }
@@ -101,6 +101,9 @@ public:
         auto delta = now() - rateStart;
         if (delta >= 0.5) { emit("rate", tokens/delta); tokens = 0; rateStart = now(); }
     }
+    void reportStep(double seconds) {
+        if (fd >= 0 && seconds > 0 && seconds <= 1e6) emit("step", seconds);
+    }
     void rest(double seconds) {
         if (root.empty() || !(seconds > 0)) return;
         const int p = budget();
@@ -111,7 +114,12 @@ public:
         while (debt > 0 && budget() == p) {
             const double start = now();
             std::this_thread::sleep_for(std::chrono::duration<double>(std::min(debt,0.02)));
-            debt = std::max(-0.005, debt - (now()-start));
+            const double end = now();
+            debt = std::max(-0.005, debt - (end-start));
+            if (end >= nextPause) {
+                nextPause = end + 0.5;
+                emit("pause-gpu", (end-start)*1000);
+            }
         }
     }
     // For backends without an explicit request lifetime. A pulse expires after 450 ms.

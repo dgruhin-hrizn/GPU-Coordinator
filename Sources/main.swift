@@ -68,6 +68,16 @@ final class AppDelegate:NSObject, NSApplicationDelegate, NSPopoverDelegate {
             controller.policy.add(Workload(id:"llama",name:"llama.cpp",weight:1,source:.client,adapter:"llama",port:8080))
             controller.snap.targets = ["comfyui":40,"omlx":60]
             controller.snap.rates = ["omlx":87.3]
+            let end = Date()
+            controller.lastPoint = end
+            controller.cpuHistory = controller.history.map { $0 / 2 }
+            for i in 0..<48 {
+                let time = end.addingTimeInterval(Double(i-47)*10)
+                let sharing = i >= 16 && i < 36
+                if sharing { controller.measurements.append(.init(time:time,app:"omlx",value:88 + 5*sin(Double(i)),metric:"tok/s")) }
+                if i % 4 == 0 { controller.measurements.append(.init(time:time,app:"comfyui",value:(sharing ? 16 : 9)+sin(Double(i)),metric:"s/step")) }
+            }
+            controller.transitions = [.init(time:end.addingTimeInterval(-310),shared:true),.init(time:end.addingTimeInterval(-120),shared:false)]
             controller.snap.detected = ["llama","ollama"]
             controller.snap.status["llama"] = "Idle · observed"
             var hw = HardwareSample(temperatures:[68,72,76,78],fans:[1480,1490],fanCount:2)

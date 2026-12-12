@@ -88,3 +88,15 @@ for batch in batches {
 ```
 
 For tests use `--serve --test-directory /absolute/temporary/directory` with SDK signals only. Use `--serve --lab /absolute/temporary/directory` for explicit loopback server probes. Both disable built-in observation of existing apps. Never point test commands at a live coordinator directory.
+
+### Optional performance measurements in 0.6.0
+
+A worker can atomically replace a private file alongside its lease with two ASCII numbers, Unix timestamp and positive value, separated by whitespace. Use the workload ID as the suffix. The coordinator accepts fresh samples only for an active worker on the matching resource.
+
+| Filename prefix | Value |
+| --- | --- |
+| `pause-gpu-` or `pause-cpu-` | Milliseconds actually spent in a completed pacing wait. Fresh for two seconds. |
+| `step-` | Wall-clock seconds for one completed render step, including any pacing. Fresh for three seconds. |
+| `rate-` | Current tokens per second. |
+
+The Python, Swift and C++ batch clients report measured waits at most twice a second. A renderer can call Python `client.report_step(seconds)`, Swift `report(stepSeconds:)` or C++ `reportStep(seconds)` at the end of a step. Legacy clients can participate without emitting these measurements.

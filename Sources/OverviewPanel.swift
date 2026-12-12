@@ -10,6 +10,24 @@ struct OverviewPanel: View {
                 load("CPU",model.cpuLoad ?? model.cpuHistory.last,model.cpuHistory)
                 load("GPU",model.snap.load,model.history)
             }
+            Divider()
+            ForEach(model.policy.apps,id:\.id) { app in
+                ForEach([false,true],id:\.self) { cpu in
+                    if let target = (cpu ? model.snap.cpuTargets : model.snap.targets)[app.id] {
+                        Button {
+                            model.cpuPage = cpu
+                            model.mainTab = .workloads
+                        } label: {
+                            VStack(alignment:.leading,spacing:2) {
+                                Text("\(app.name) · \(cpu ? "CPU" : "GPU") \(target)% \(!cpu && !model.snap.clients.contains(app.id) ? "reservation" : "target")").fontWeight(.medium)
+                                Text(model.snap.reason(app,policy:model.policy,cpu:cpu)).font(.caption).foregroundColor(muted)
+                            }.frame(maxWidth:.infinity,alignment:.leading)
+                        }.buttonStyle(.plain)
+                    }
+                }
+            }
+            SessionPanel(model:model)
+            Divider()
             HStack {
                 Label("GPU temperature",systemImage:"thermometer.medium")
                 Spacer()

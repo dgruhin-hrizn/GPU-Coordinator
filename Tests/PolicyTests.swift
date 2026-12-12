@@ -2,6 +2,21 @@ import Foundation
 
 @main struct Tests {
     static func main() {
+        let path = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at:path) }
+        try! Data("Ignore old logs\n".utf8).write(to:path)
+        var log = RenderLog()
+        log.path = path.path
+        log.poll(now:Date())
+        let handle = try! FileHandle(forWritingTo:path)
+        try! handle.seekToEnd()
+        try! handle.write(contentsOf:Data("[oMLX Pacing] target=50%\n 25%|██| 2/8 [00:12<00:40, 6.25s/it]\r".utf8))
+        log.poll(now:Date())
+        precondition(log.acknowledgement?.1 == 50 && log.step?.1 == 6.25)
+        try! handle.write(contentsOf:Data("[oMLX Pacing] 8 bursts, 1.25s added pause\n".utf8))
+        log.poll(now:Date())
+        precondition(log.acknowledgement == nil && log.lastPause?.1 == 1.25)
+        try! handle.close()
         var p = Policy()
         for n in 2...12 {
             if n > 2 { p.add(Workload(id:"test-\(n)",name:"Test",weight:1,source:.client)) }

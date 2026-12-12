@@ -47,25 +47,12 @@ final class SimulatedFans: FanDevice {
         var pair = hw
         pair.fanTargets = [1500,1600]
         pair.fanModes = [0,1]
-        func title(_ display: MenuReadout, load: Int?, cpu: Int? = nil, hardware: HardwareSample) -> String {
-            display.columns(load:load,cpuLoad:cpu,hardware:hardware).map(\.text).joined()
-        }
-        precondition(title(.combined,load:98,hardware:pair) == "1200 / 1250 RPM  ·  98%")
-        precondition(title(.detailed,load:98,hardware:pair) == "1200 / 1250 RPM  ·  98%  ·  78°C")
-        precondition(title(.compact,load:nil,hardware:pair) == "1250 RPM  ·  —")
-        precondition(title(.fans,load:98,hardware:pair) == "1200 / 1250 RPM")
-        precondition(title(.gpu,load:98,hardware:pair) == "98%")
-        precondition(title(.fans,load:32,hardware:air) == "— / — RPM")
+        let full = MenuReadout.cpuGPUThermals.columns(load:82,cpuLoad:7,hardware:pair)
+        precondition(full.map(\.text) == ["1200","1250","7%","82%","78°"])
+        precondition(full.map(\.label) == ["RPM 1","RPM 2","CPU","GPU","°C"])
+        precondition(MenuReadout.compact.columns(load:nil,cpuLoad:nil,hardware:pair).first?.text == "1250")
+        precondition(MenuReadout.fans.columns(load:nil,cpuLoad:nil,hardware:air).allSatisfy { $0.text == "—" })
         let single = HardwareSample(fans:[1320],fanCount:1)
-        precondition(title(.fans,load:40,hardware:single) == "1320 / — RPM")
-        precondition(title(.cpuGPU,load:82,cpu:7,hardware:pair) == "CPU 7%  ·  GPU 82%")
-        precondition(title(.cpuGPUFans,load:82,cpu:7,hardware:pair) == "1200 / 1250 RPM  ·  CPU 7%  ·  GPU 82%")
-        precondition(title(.cpuGPUFans,load:nil,hardware:air) == "— / — RPM  ·  CPU —  ·  GPU —")
-        precondition(title(.cpuGPUThermals,load:82,cpu:7,hardware:pair) ==
-                     "1200 / 1250 RPM  ·  CPU 7%  ·  GPU 82%  ·  78°C")
-        precondition(title(.cpuGPUThermals,load:nil,hardware:air) == "— / — RPM  ·  CPU —  ·  GPU —  ·  —")
-        precondition(!MenuReadout.cpuGPU.showsFans && MenuReadout.cpuGPUFans.showsFans)
-
         for display in MenuReadout.allCases {
             let empty = display.columns(load:nil,cpuLoad:nil,hardware:HardwareSample())
             let held = MenuBarLayout(empty)

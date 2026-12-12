@@ -16,6 +16,8 @@ public final class GPUClient {
     private let id: String
     private var fd: Int32 = -1
     private var refresh = 0.0
+    private var nextPause = 0.0
+    private var workloadID: String?
     private var cached = 100
     private let clock = ProcessInfo.processInfo
 
@@ -74,10 +76,22 @@ public final class GPUClient {
               (0...2).contains(Date().timeIntervalSince1970 - state.timestamp),
               let workload = isApplication ? state.includedApps?[id] : id,
               let share = (cpu ? state.cpuTargets : state.targets)?[workload], (1...100).contains(share) else { return 100 }
+        // The included-app mapping comes from the coordinator snapshot.
+        guard workload.range(of:"^[a-z][a-z0-9-]{0,47}\\z",options:.regularExpression) != nil else { return 100 }
+        workloadID = workload
         cached = share
         return share
     }
 
+    public func report(stepSeconds:Double) {
+        guard !cpu else { return }
+        sample("step",stepSeconds)
+    }
+    private func sample(_ prefix:String,_ value:Double) {
+        guard fd >= 0, value > 0, value <= 1e6, let workload = isApplication ? workloadID : id else { return }
+        let data = Data("\(Date().timeIntervalSince1970) \(value)\n".utf8)
+        try? data.write(to:root.appendingPathComponent("\(prefix)-\(workload)"),options:.atomic)
+    }
     public func report(tokensPerSecond rate: Double) {
         guard !isApplication, !cpu, fd >= 0, rate > 0, rate <= 1e6 else { return }
         let sample = "\(Date().timeIntervalSince1970) \(rate)\n"
@@ -95,7 +109,13 @@ public final class GPUClient {
                 let p = Double(budget())
                 let left = (end-start)*(100-p)/p - (clock.systemUptime-end)
                 if left <= 0 { break }
+                let before = clock.systemUptime
                 Thread.sleep(forTimeInterval:min(0.02,left))
+                let after = clock.systemUptime
+                if after >= nextPause {
+                    nextPause = after + 0.5
+                    sample(cpu ? "pause-cpu" : "pause-gpu",(after-before)*1000)
+                }
             }
         }
         return result

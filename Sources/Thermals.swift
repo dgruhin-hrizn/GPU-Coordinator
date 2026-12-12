@@ -231,43 +231,24 @@ enum MenuReadout: String, CaseIterable {
     struct Column: Equatable {
         let text: String
         let reserve: String
-        let trailing: Bool
-
-        init(_ text: String, reserve: String? = nil) {
-            self.text = text
-            self.reserve = reserve ?? text
-            trailing = reserve != nil
-        }
+        let label: String
     }
 
     func columns(load: Int?, cpuLoad: Int?, hardware: HardwareSample) -> [Column] {
-        let divider = Column("  ·  ")
-        let percent = { (value: Int?) in value.map { "\($0)%" } ?? "—" }
-        let rpm = { (value: Int?) in value.map(String.init) ?? "—" }
-        var result: [Column] = []
+        var result = [Column]()
         if showsFans {
-            if self == .compact {
-                result.append(Column(rpm(hardware.fans.max()),reserve:"10000"))
-            } else {
-                let multiple = hardware.fans.count <= 2
-                result.append(Column(rpm(multiple ? hardware.fans.first : hardware.fans.max()),reserve:"10000"))
-                result.append(Column(" / "))
-                let second = multiple ? hardware.fans.dropFirst().first : nil
-                result.append(Column(rpm(second),reserve:"10000"))
+            let speeds = hardware.fans
+            let first = self == .compact || speeds.count > 2 ? speeds.max() : speeds.first
+            result.append(Column(text:first.map(String.init) ?? "—",reserve:"20000",label:self == .compact || speeds.count > 2 ? "RPM" : "RPM 1"))
+            if self != .compact {
+                let second = speeds.count == 2 ? String(speeds[1]) : "—"
+                result.append(Column(text:second,reserve:"20000",label:"RPM 2"))
             }
-            result.append(Column(" RPM"))
         }
-        if showsCPU {
-            if showsFans { result.append(divider) }
-            result += [Column("CPU "), Column(percent(cpuLoad),reserve:"100%"), divider,
-                       Column("GPU "), Column(percent(load),reserve:"100%")]
-        } else if self != .fans {
-            if showsFans { result.append(divider) }
-            result.append(Column(percent(load),reserve:"100%"))
-        }
+        if showsCPU { result.append(Column(text:cpuLoad.map { "\($0)%" } ?? "—",reserve:"100%",label:"CPU")) }
+        if self != .fans { result.append(Column(text:load.map { "\($0)%" } ?? "—",reserve:"100%",label:"GPU")) }
         if self == .detailed || self == .cpuGPUThermals {
-            let temperature = hardware.average.map { "\(Int($0.rounded()))°C" } ?? "—"
-            result += [divider, Column(temperature,reserve:"100°C")]
+            result.append(Column(text:hardware.average.map { "\(Int($0.rounded()))°" } ?? "—",reserve:"120°",label:"°C"))
         }
         return result
     }

@@ -61,11 +61,20 @@ final class Controller: ObservableObject {
     @Published var bundleID: String?
     var base: [Workload]?
     var policyChecked = Date.distantPast
+    var renderLog = RenderLog()
+    var acknowledged: Int?
+    var lastAck: Date?
+    var lastStepStamps = [String:Double]()
+    var lastLogStep: Date?
+    var wasSharing: Bool?
+    var measurements = [SessionPoint]()
+    var transitions = [SharingChange]()
     var lastPoint = Date.distantPast
     var onTick: ((Snapshot) -> Void)?
     init(_ store: Store) throws {
         self.store = store
         engine = try Engine(store)
+        renderLog.path = UserDefaults.standard.string(forKey:"renderLog") ?? ""
         policy = try store.policy()
     }
     func update(_ change: (inout Policy)->Void) {
@@ -129,6 +138,8 @@ final class Controller: ObservableObject {
                     history = Array((history + [load]).suffix(60))
                 }
                 lastPoint = Date()
+                recordSession(now,at:lastPoint)
+                objectWillChange.send()
             }
             if snapshotChanged || cpuLoad != previousCPU { onTick?(snap) }
         } catch { message = error.localizedDescription }
@@ -303,11 +314,8 @@ struct AppRow: View {
             }
             HStack(spacing:6) {
                 Circle().fill(participating ? mint : active != nil ? Color.orange : Color.gray).frame(width:6,height:6)
-                Text(cpu ? (participating ? "CPU worker connected" : "Waiting for CPU worker") :
-                     (app.protect == true && active == nil ? "Idle · protected" : model.snap.status[app.id] ?? "Checking")).lineLimit(1).font(.system(size:11)).foregroundColor(muted)
-                    .help(participating ? "A worker is connected and can yield between work units." :
-                          active != nil ? "Activity is visible. Connect a pacing adapter if this workload should yield too." :
-                          "No current activity signal. Start a job and check the adapter or server port if this stays gray.")
+                Text(model.connection(app,cpu:cpu)).lineLimit(1).font(.caption).foregroundColor(muted)
+                    .help("A connected worker holds an activity lease. Pause measured means the worker reported a completed wait in the last two seconds.")
                 Spacer()
                 Button(cap == 100 ? "Set max…" : "Max \(cap)%") { model.editMax(app,cpu:cpu) }
                     .buttonStyle(.plain).font(.system(size:11,weight:.medium)).foregroundColor(cap == 100 ? mint : .orange)
@@ -322,6 +330,15 @@ struct AppRow: View {
                     Text(app.id).font(.system(size:10,design:.monospaced)).foregroundColor(muted)
                         .help("Use this ID in the worker adapter. Open the row menu to copy it.")
                 }
+            }
+            if active != nil {
+                Text(model.snap.reason(app,policy:model.policy,cpu:cpu)).font(.caption2)
+                    .foregroundColor(muted).frame(maxWidth:.infinity,alignment:.leading)
+            }
+            if !participating {
+                Button("Adapter setup…") {
+                    if let file = Bundle.main.url(forResource:"Guide",withExtension:"txt") { NSWorkspace.shared.open(file) }
+                }.buttonStyle(.link).font(.caption2).frame(maxWidth:.infinity,alignment:.leading)
             }
         }.padding(.vertical,10)
     }
@@ -373,7 +390,7 @@ struct Panel: View {
             } else if model.mainTab == .fans || model.thermalOpen {
                 ThermalPanel(model:model,boost:model.boost)
             } else if model.mainTab == .overview {
-                OverviewPanel(model:model)
+                ScrollView { OverviewPanel(model:model) }.frame(height:min(510, CGFloat(290 + model.policy.apps.count*35 + (model.measurements.isEmpty ? 0 : 140))))
             } else if model.includedAppsOpen {
                 IncludedAppsPanel(model:model)
             } else if model.catalog {

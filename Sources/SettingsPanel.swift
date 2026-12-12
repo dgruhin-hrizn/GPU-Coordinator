@@ -52,6 +52,10 @@ struct SettingsPanel: View {
             if !model.message.isEmpty { Text(model.message).font(.caption).foregroundColor(.orange) }
             Divider()
             VStack(spacing:2) {
+                row("Choose ComfyUI progress log…","waveform.path.ecg","Read new iteration estimates and pacing messages from a local server log.") { model.chooseRenderLog() }
+                if !model.renderLog.path.isEmpty {
+                    Button("Disconnect " + URL(fileURLWithPath:model.renderLog.path).lastPathComponent) { model.setRenderLog("") }.font(.caption)
+                }
                 row("Open integration guide","book","Read the setup instructions bundled with the app.") {
                     if let file = Bundle.main.url(forResource:"Guide",withExtension:"txt") { NSWorkspace.shared.open(file) }
                 }

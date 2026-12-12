@@ -20,6 +20,7 @@ class Client:
             raise ValueError("Invalid workload identifier or role")
         self.app_id, self.root, self.role = app_id, Path(root), role
         self.handle = None
+        self.next_pause_report = 0.0
         self.next_check = 0.0
         self.cached = None
 
@@ -40,6 +41,7 @@ class Client:
             self.handle.close()
             self.handle = None
         self.cached = None
+        self.next_pause_report = 0.0
         self.next_check = 0.0
 
     def __exit__(self, *args):
@@ -49,12 +51,26 @@ class Client:
         """Publish a current aggregate rate. Prefer samples ~0.5 s apart."""
         if self.role == "cpu" or self.handle is None or not math.isfinite(tokens_per_second) or not 0 < tokens_per_second <= 1e6:
             return
+        self._sample("rate", tokens_per_second)
+
+    def report_step(self, seconds):
+        """Report elapsed wall time for a completed render step, including pacing."""
+        if self.handle and self.role == "client" and 0 < seconds <= 1e6:
+            self._sample("step", seconds)
+
+    def _pause(self, seconds):
+        now = time.monotonic()
+        if self.handle and seconds > 0 and now >= self.next_pause_report:
+            self.next_pause_report = now + 0.5
+            self._sample("pause-cpu" if self.role == "cpu" else "pause-gpu", seconds * 1000)
+
+    def _sample(self, prefix, value):
         temp = None
         try:
             with tempfile.NamedTemporaryFile(dir=self.root, mode="w", delete=False) as f:
                 temp = Path(f.name)
-                f.write(f"{time.time():.6f} {tokens_per_second:.3f}\n")
-            temp.replace(self.root / f"rate-{self.app_id}")
+                f.write(f"{time.time():.6f} {value:.6f}\n")
+            temp.replace(self.root / f"{prefix}-{self.app_id}")
         except OSError:
             if temp:
                 with contextlib.suppress(OSError):
@@ -84,7 +100,9 @@ class Client:
             left = seconds * (100 - share) / share - (time.monotonic() - start)
             if left <= 0:
                 break
+            before = time.monotonic()
             time.sleep(min(0.025, left))
+            self._pause(time.monotonic() - before)
 
     @contextlib.contextmanager
     def batch(self, synchronize=None, cancel=lambda: False):
@@ -210,10 +228,12 @@ def launch_cpu(app_id, command):
             paused = True
             child.send_signal(signal.SIGSTOP)
             elapsed = time.monotonic() - now
+            pause_start = time.monotonic()
             time.sleep(max(0, window - elapsed))
             child.send_signal(signal.SIGCONT)
             paused = False
             guard.stdin.write(b"R")
+            client._pause(time.monotonic() - pause_start)
             debt = min(window, max(-window, debt + elapsed - (time.monotonic()-now)*share/100))
     except (BrokenPipeError, ProcessLookupError):
         pass

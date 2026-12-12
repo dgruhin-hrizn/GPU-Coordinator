@@ -1,34 +1,34 @@
 import AppKit
 
 struct MenuBarLayout {
-    static let font = NSFont.monospacedDigitSystemFont(ofSize:12,weight:.medium)
-    private static let attributes: [NSAttributedString.Key:Any] = [
-        .font: font, .foregroundColor: NSColor.black
+    static let font = NSFont.monospacedDigitSystemFont(ofSize:11,weight:.semibold)
+    private static let number: [NSAttributedString.Key:Any] = [.font:font,.foregroundColor:NSColor.black]
+    private static let caption: [NSAttributedString.Key:Any] = [
+        .font:NSFont.systemFont(ofSize:8,weight:.bold),.foregroundColor:NSColor.black.withAlphaComponent(0.72)
     ]
-
     let frames: [NSRect]
     let size: NSSize
-    var statusItemWidth: CGFloat { size.width + 16 }
+    var statusItemWidth: CGFloat { size.width + 8 }
 
-    init(_ columns: [MenuReadout.Column]) {
-        let height: CGFloat = 22
-        var x: CGFloat = 24
+    init(_ columns:[MenuReadout.Column]) {
+        var x:CGFloat = 19
         frames = columns.map { column in
-            let width = ceil((column.reserve as NSString).size(withAttributes:Self.attributes).width)
-            defer { x += width }
-            return NSRect(x:x,y:0,width:width,height:height)
+            let width = ceil((column.reserve as NSString).size(withAttributes:Self.number).width)
+            defer { x += width + 6 }
+            return NSRect(x:x,y:0,width:width,height:22)
         }
-        size = NSSize(width:x,height:height)
+        size = NSSize(width:x-4,height:22)
     }
 
-    func image(columns: [MenuReadout.Column], icon: NSImage) -> NSImage {
+    func image(columns:[MenuReadout.Column],icon:NSImage) -> NSImage {
         let image = NSImage(size:size,flipped:false) { _ in
-            icon.draw(in:NSRect(x:0,y:2,width:18,height:18))
+            icon.draw(in:NSRect(x:0,y:3,width:16,height:16))
             for (column,frame) in zip(columns,frames) {
                 let text = column.text as NSString
-                let bounds = text.size(withAttributes:Self.attributes)
-                let x = column.trailing ? frame.maxX - bounds.width : frame.minX
-                text.draw(at:NSPoint(x:x,y:(frame.height-bounds.height)/2),withAttributes:Self.attributes)
+                let w = text.size(withAttributes:Self.number).width
+                text.draw(at:NSPoint(x:frame.maxX-w,y:-1),withAttributes:Self.number)
+                let title = column.label as NSString
+                title.draw(at:NSPoint(x:frame.maxX-title.size(withAttributes:Self.caption).width,y:11),withAttributes:Self.caption)
             }
             return true
         }

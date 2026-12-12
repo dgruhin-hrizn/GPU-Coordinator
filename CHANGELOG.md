@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.6.0 · December 11, 2026
+
+- Redesigned the menu bar with fixed-width, stacked labels and readings.
+- Added CPU and GPU scheduling reasons and per-resource adapter status in Workloads.
+- Added a 15-minute performance view with GPU sharing markers, token rates, render step times and progress estimates. An optional read-only ComfyUI log connection works with a running server.
+- Added optional completed-wait and render-step measurements to the Python, Swift and C++ clients.
+
 ## 0.5.0 · December 11, 2026
 
 - Added Overview, Workloads and Fans tabs. Overview shows recent CPU and GPU load, GPU temperature and fan speeds, with a shortcut to fan control.

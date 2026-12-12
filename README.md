@@ -16,16 +16,16 @@ Hot Load is a menu bar app for sharing CPU and GPU time on Apple Silicon. Give a
 
 > **Before you install**
 >
-> Monitoring works as soon as you open the app. To share GPU time, at least one workload needs a pacing adapter. Version 0.5.0 comes in two editions, both Developer ID signed by **HORIZN INC** and notarized by Apple. Neither has analytics or a cloud backend. You can [review and build it locally](Docs/Verification.md#build-and-inspect-locally). Development used substantial AI assistance. There has been no independent security audit.
+> Monitoring works as soon as you open the app. To share GPU time, at least one workload needs a pacing adapter. Version 0.6.0 comes in two editions, both Developer ID signed by **HORIZN INC** and notarized by Apple. Neither has analytics or a cloud backend. You can [review and build it locally](Docs/Verification.md#build-and-inspect-locally). Development used substantial AI assistance. There has been no independent security audit.
 
 Hot Load was previously called GPU Coordinator. Existing settings and adapter connections carry over.
 
 ## Choose one download
 
-| [Release 0.5.0](https://github.com/dgruhin-hrizn/Hot-Load/releases/tag/v0.5.0) | What it includes |
+| [Release 0.6.0](https://github.com/dgruhin-hrizn/Hot-Load/releases/tag/v0.6.0) | What it includes |
 | --- | --- |
-| [Standard for Apple Silicon](https://github.com/dgruhin-hrizn/Hot-Load/releases/download/v0.5.0/Hot-Load-0.5.0-macOS-arm64.zip) | Recommended. Workload priorities, adaptive pacing, temperatures and fan RPM. No privileged helper or administrator prompt. |
-| [Fan Boost for Apple Silicon](https://github.com/dgruhin-hrizn/Hot-Load/releases/download/v0.5.0/Hot-Load-0.5.0-Fan-Boost-macOS-arm64.zip) | All standard features plus experimental fixed RPM holds and temperature curves. Requires administrator approval only when starting boost. Fixed holds have simulation coverage. Short curve handback tests passed on one M5 Ultra Mac Studio. [Read the safety limits first](Docs/Thermals.md#experimental-fan-boost). |
+| [Standard for Apple Silicon](https://github.com/dgruhin-hrizn/Hot-Load/releases/download/v0.6.0/Hot-Load-0.6.0-macOS-arm64.zip) | Recommended. Workload priorities, adaptive pacing, temperatures and fan RPM. No privileged helper or administrator prompt. |
+| [Fan Boost for Apple Silicon](https://github.com/dgruhin-hrizn/Hot-Load/releases/download/v0.6.0/Hot-Load-0.6.0-Fan-Boost-macOS-arm64.zip) | All standard features plus experimental fixed RPM holds and temperature curves. Requires administrator approval only when starting boost. Fixed holds have simulation coverage. Short curve handback tests passed on one M5 Ultra Mac Studio. [Read the safety limits first](Docs/Thermals.md#experimental-fan-boost). |
 
 [Verify the ZIP and publisher](Docs/Verification.md), extract the app and drag **Hot Load.app** to **Applications**. Open it from there and look for a fan or chip in the menu bar. Both editions keep the same settings and launch with boost off.
 
@@ -37,15 +37,42 @@ Click Hot Load in the menu bar to open the panel. It remembers the last tab you 
 
 ### Overview
 
-Check system-wide CPU and GPU load and their recent history. Below the graphs you can see average GPU temperature and measured fan RPM when your Mac reports them. Click **Manage fans** to go directly to the Fans tab.
+The top graphs show CPU and GPU use across the Mac. Below them, each active workload shows its CPU or GPU budget and the reason for it. Click a budget to open Workloads. Scroll down for GPU temperature, measured fan speeds and **Manage fans**.
 
-<img src="Docs/overview.png" width="432" alt="Overview with CPU and GPU history, GPU temperature, fan speeds and the Manage fans button">
+<img src="Docs/overview.png" width="432" alt="Overview showing a 40% ComfyUI GPU target, a 60% oMLX reservation, and token rate and render step charts with sharing markers">
+
+#### Reading session performance
+
+The dashboard plots up to 15 minutes of samples in memory. Each dot is a reading. The value and time beneath each chart identify the latest sample from that workload. A gap means Hot Load received no measurement during that interval.
+
+| Reading | How to use it |
+| --- | --- |
+| **Generation · tokens/sec** | Higher values mean the model is producing output faster. For example, 85.9 tok/s means about 86 output tokens per second at the sample time. |
+| **Render · seconds/step** | Lower values mean faster steps. The value includes time spent yielding. It comes from the renderer or from elapsed times on consecutive steps in the selected ComfyUI log. Log-derived durations have one-second precision. |
+| **Progress estimate · seconds/iteration** | The progress bar’s own speed estimate, converted to seconds per iteration. Hot Load labels it **s/it** when the log provides a rate but there is no measured interval for that update. |
+
+Read the two charts over the same time window. A mint dashed line marks the start of GPU sharing and a gray dashed line marks its end. In the simulated example above, rendering takes roughly 9 seconds per step before sharing and 16 during sharing, while the model generates about 88 tok/s. Compare the same render stage across those markers to judge the tradeoff for your workload.
+
+For live data, connect a model or adapter that reports token rate. For an existing ComfyUI process, open **Settings → Choose ComfyUI progress log…** and select its server output log. Hot Load starts at the end and reads new entries as they arrive. A render adapter can also report completed steps directly. [Adapter protocol](Docs/Protocol.md#optional-performance-measurements-in-060)
 
 ### Workloads
 
 Choose **CPU** or **GPU**, select **Auto**, then adjust the priority sliders for that resource. Read each worker’s live target to see the effect when jobs compete. A worker can use its full share of available time when running alone. Choose **Set max…** to keep a ceiling even then. For a new worker, start with the [connection walkthrough](#quick-start).
 
 <img src="Docs/workloads.png" width="432" alt="Workloads with resource selection, per-app priorities and live targets">
+
+#### Reading pacing and connection status
+
+A **priority** is the weight you configured. A **target** is the share of worker time the coordinator currently requests. A **reservation** lets observed demand influence other workers. In the screenshot above, ComfyUI has a 40% target because it is sharing with oMLX. The GPU can still show 100% system load while both are busy.
+
+| Workload status | What Hot Load has seen |
+| --- | --- |
+| **Detected · waiting for work** | The app or adapter is visible. Hot Load is waiting for an activity signal. |
+| **Activity detected · observe only** | The workload can reserve a share. Enforcement depends on a cooperating worker. |
+| **Connected · awaiting pause report** | A worker is connected and has a limited target. A recent measured wait is still unavailable. |
+| **Adapter acknowledged 50%** | The connected ComfyUI adapter logged a target matching the coordinator’s current 50% request. |
+| **Pause measured · 12 ms** | The adapter recently reported one completed 12-millisecond pacing wait. The ComfyUI end-of-prompt summary, when available, separately reports total seconds paused across the prompt. |
+| **Connected · unrestricted** | The current target is 100%. |
 
 ### Fans
 
@@ -55,9 +82,9 @@ Check **Live RPM**, **Target** and **Control** for each fan. Standard provides m
 
 ## The menu bar
 
-<p><img src="Docs/menu-bar.gif" width="393" alt="Animated fan beside 1480 and 1490 RPM, with 31 percent CPU load, 82 percent GPU load, and 74 degrees Celsius"></p>
+<p><img src="Docs/menu-bar.png" width="229" alt="Compact two-line menu bar with fan speeds of 1480 and 1490 RPM, CPU at 31%, GPU at 82%, and temperature at 74°C"></p>
 
-The CPU and GPU percentages show system-wide load. The fan icon sits beside the measured speeds in RPM. It follows the faster fan at a reduced visual speed. The animation uses Hot Load’s fan icon and simulated readings.
+Read each label above its value. In this example the two fans are turning at 1480 and 1490 RPM, CPU load is 31%, GPU load is 82%, and average GPU temperature is 74°C. The percentages cover the whole Mac. The fan icon sits beside the measured speeds in RPM. It follows the faster fan at a reduced visual speed. The screenshot uses simulated readings.
 
 - **Hover** over the icon for temperatures, pressure, fan targets and control modes. Click to open the panel. Hover over any mode, profile or priority slider to learn what it does before changing it.
 - **Gear → Menu bar** offers **CPU, GPU, temperature and fans** for CPU load, GPU load, GPU average temperature, and fan RPM together. You can also choose **CPU, GPU and fan speeds** or **CPU and GPU load**. The other layouts include GPU load, the fastest fan, fan speeds alone, or average GPU temperature. The icon and readings have fixed positions when numbers gain or lose digits. Dashes occupy the same slots when readings are unavailable.

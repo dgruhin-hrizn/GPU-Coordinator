@@ -33,6 +33,19 @@ class Tests(unittest.TestCase):
         temp.write_text(json.dumps(data, sort_keys=True, separators=(',',':')))
         temp.replace(self.root / filename)
 
+    def test_observed_pause_and_completed_step(self):
+        with Client("demo", self.root) as c:
+            self.write("state.json", self.state(demo=100))
+            c.rest(0.01)
+            pause = self.root / "pause-gpu-demo"
+            self.assertFalse(pause.exists())
+            self.write("state.json", self.state(demo=50))
+            c.next_check = 0
+            c.rest(0.01)
+            self.assertGreater(float(pause.read_text().split()[1]), 0)
+            c.report_step(4.25)
+            self.assertEqual(float((self.root / "step-demo").read_text().split()[1]), 4.25)
+
     def test_stale_and_invalid(self):
         for state in [dict(self.state(omlx=30), timestamp=time.time()-3),
                       self.state(omlx=0), self.state(omlx=-1), {}, self.state(omlx=True)]:

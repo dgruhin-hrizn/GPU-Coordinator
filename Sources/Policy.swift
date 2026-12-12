@@ -146,6 +146,10 @@ struct Snapshot: Codable, Equatable {
     var allocations: [String:Int] = [:]
     var rates: [String:Double] = [:]
     var detected: [String] = []
+    var gpuPauseMS: [String:Double]?
+    var cpuPauseMS: [String:Double]?
+    var stepTimestamps: [String:Double]?
+    var stepSeconds: [String:Double]?
     var levels: [String:String] = [:]
 }
 

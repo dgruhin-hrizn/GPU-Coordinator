@@ -49,7 +49,7 @@ The lower of the two scales wins. Reductions start immediately. Recovery waits t
 
 **Manual fan control is experimental.** Hardware testing covers one Mac Studio. Start with the standard edition if you only need workload pacing. Check [the privileged code and its limitations](../SECURITY.md) before granting access.
 
-Choose the **Fan Boost** ZIP on the [release page](https://github.com/dgruhin-hrizn/Hot-Load/releases/tag/v0.5.0) and [verify the download](Verification.md). Quit the standard app and replace it with the Fan Boost edition. Both have the same name and share settings. The standard app has no privileged helper. To compile the optional edition yourself, run
+Choose the **Fan Boost** ZIP on the [release page](https://github.com/dgruhin-hrizn/Hot-Load/releases/tag/v0.6.0) and [verify the download](Verification.md). Quit the standard app and replace it with the Fan Boost edition. Both have the same name and share settings. The standard app has no privileged helper. To compile the optional edition yourself, run
 
 ```sh
 ./build.sh --with-fan-boost

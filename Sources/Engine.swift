@@ -147,7 +147,7 @@ final class Engine {
         }
     }
     deinit { if lockFD >= 0 { close(lockFD) } }
-    private func sample(_ name: String, at now: Date, ttl: Double, after: Double = 0) -> Double? {
+    private func sample(_ name: String, at now: Date, ttl: Double, after: Double = 0, onStamp: ((Double)->Void)? = nil) -> Double? {
         let url = store.file(name)
         let fd = open(url.path, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)
         guard fd >= 0 else { return nil }
@@ -160,6 +160,7 @@ final class Engine {
         let fields = String(decoding:data.prefix(n),as:UTF8.self).split(whereSeparator: { $0.isWhitespace })
         guard fields.count == 2, let time = Double(fields[0]), time >= after, let value = Double(fields[1]),
               (0...ttl).contains(now.timeIntervalSince1970-time), value > 0, value <= 1000000 else { return nil }
+        onStamp?(time)
         return value
     }
     func tick(_ policy: Policy) throws -> Snapshot {
@@ -214,8 +215,29 @@ final class Engine {
         snap.includedApps = Dictionary(uniqueKeysWithValues:included)
         let cpu = policy.apps.filter { busy($0,cpu:true) }
         snap.cpuTargets = policy.targets(Set(cpu.map(\.id)),cpu:true)
+        for app in cpu {
+            if let pause = sample("pause-cpu-" + app.id,at:now,ttl:2,after:lastIdle["cpu:" + app.id] ?? 0) {
+                if snap.cpuPauseMS == nil { snap.cpuPauseMS = [:] }
+                snap.cpuPauseMS?[app.id] = pause
+            }
+        }
+        for app in policy.apps where snap.cpuTargets[app.id] == nil { lastIdle["cpu:" + app.id] = now.timeIntervalSince1970 }
         snap.detected = discovery.detected(policy,now:now)
         for app in policy.apps {
+            if live.contains(app.id) {
+                let since = lastIdle[app.id] ?? 0
+                if let pause = sample("pause-gpu-" + app.id,at:now,ttl:2,after:since) {
+                    if snap.gpuPauseMS == nil { snap.gpuPauseMS = [:] }
+                    snap.gpuPauseMS?[app.id] = pause
+                }
+                var stamp = 0.0
+                if let step = sample("step-" + app.id,at:now,ttl:3,after:since,onStamp:{ stamp = $0 }) {
+                    if snap.stepTimestamps == nil { snap.stepTimestamps = [:] }
+                    snap.stepTimestamps?[app.id] = stamp
+                    if snap.stepSeconds == nil { snap.stepSeconds = [:] }
+                    snap.stepSeconds?[app.id] = step
+                }
+            }
             let signal = app.source == .generation ? (now.timeIntervalSince(lastActivity) < 2 ? omlx : nil)
                                                    : discovery.signal(app,now:now)
             let requested = locked(store.file("request-\(app.id).lock"))
