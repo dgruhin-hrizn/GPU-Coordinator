@@ -58,6 +58,7 @@ final class AppDelegate:NSObject, NSApplicationDelegate, NSPopoverDelegate {
         }
         if preview {
             controller.engine.offline = true
+            controller.mainTab = args.contains("--overview") ? .overview : .workloads
             controller.snap = Snapshot(targets:["omlx":50,"comfyui":50],clients:["comfyui"],
                 status:["comfyui":"Pacing connected","omlx":"Generating · observed"],load:82)
             for i in 0..<60 { let wave = 17.0 * sin(Double(i)/3.0); controller.history.append(56 + Int(wave) + (i%7)*3) }
@@ -83,8 +84,8 @@ final class AppDelegate:NSObject, NSApplicationDelegate, NSPopoverDelegate {
             if args.contains("--fanless") { hw = HardwareSample(fanCount:0) }
             controller.snap.cooling = CoolingStatus(pressure:.nominal,hardware:hw)
             if args.contains("--thermal") || args.contains("--fans") {
-                controller.thermalOpen = true
-                controller.fanTab = args.contains("--fans")
+                controller.mainTab = args.contains("--fans") ? .fans : .workloads
+                controller.thermalOpen = !args.contains("--fans")
                 controller.policy.thermal = ThermalPolicy(profile:.custom)
                 controller.policy.boost = BoostSettings(preset:.custom)
                 controller.snap.cooling?.scale = 88

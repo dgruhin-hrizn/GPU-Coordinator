@@ -82,14 +82,14 @@ final class BoostSession: ObservableObject {
     }
     func start(rpm:Int? = nil) {
         guard !running, !simulation, let bundle = Bundle.main.executableURL else { return }
-        let dialog = NSAlert()
-        dialog.messageText = rpm.map { "Hold fans at \(String($0)) RPM?" } ?? "Start a 30-minute fan curve?"
-        let duration = rpm == nil ? "This curve runs for up to 30 minutes." :
-            "This hold has no session timer. It ends on Stop, quit, sleep or a safety check. It can only raise speeds."
-        dialog.informativeText = duration + " Close other fan utilities first. This experimental helper requires administrator approval. A forced quit or hardware error can prevent handback. Verify Automatic after stopping."
-        dialog.addButton(withTitle:"Continue").keyEquivalent = ""
-        dialog.addButton(withTitle:"Cancel").keyEquivalent = "\r"
-        guard dialog.runModal() == .alertFirstButtonReturn else { return }
+        if rpm == nil {
+            let dialog = NSAlert()
+            dialog.messageText = "Start a 30-minute fan curve?"
+            dialog.informativeText = "Close other fan utilities first. This experimental helper requires administrator approval. Verify Automatic after stopping."
+            dialog.addButton(withTitle:"Continue").keyEquivalent = ""
+            dialog.addButton(withTitle:"Cancel").keyEquivalent = "\r"
+            guard dialog.runModal() == .alertFirstButtonReturn else { return }
+        }
         fixedRPM = rpm
         requested = 0
         let dir = "/private/tmp/gpucoord-" + UUID().uuidString

@@ -28,7 +28,7 @@ struct ThermalBar: View {
         let s = model.snap.cooling ?? CoolingStatus()
         Button {
             model.thermalOpen = true
-            model.fanTab = boost.running
+            if boost.running { model.mainTab = .fans }
         } label: {
             HStack(spacing:7) {
                 Image(systemName:"thermometer.medium").foregroundColor(mint)
@@ -179,33 +179,17 @@ struct ThermalPanel: View {
     var policy:ThermalPolicy { model.thermal }
     var fan:BoostSettings { model.fanSettings }
     var body: some View {
-        VStack(alignment:.leading,spacing:model.fanTab && fan.showCurve && fan.preset == .custom ? 8 : 13) {
+        VStack(alignment:.leading,spacing:model.mainTab == .fans && fan.showCurve && fan.preset == .custom ? 8 : 13) {
             ThermalReadings(hw:hw,pressure:status.pressure)
-            #if ENABLE_FAN_BOOST
-            HStack(spacing:0) {
-                tab("Workload pacing","speedometer",false)
-                tab("Fan control","fanblades",true)
-            }
-            if model.fanTab { fans } else { pacing }
-            #else
-            Text("Workload pacing").font(.headline)
-            pacing
-            #endif
+            if model.mainTab == .fans {
+                #if ENABLE_FAN_BOOST
+                fans
+                #else
+                caption("Install the Fan Boost edition to apply a fixed RPM or a temperature curve.")
+                #endif
+            } else { pacing }
             if !model.message.isEmpty { Text(model.message).font(.caption).foregroundColor(.orange) }
         }.frame(width:394,alignment:.leading)
-    }
-    func tab(_ title:String,_ symbol:String,_ fan:Bool) -> some View {
-        let selected = model.fanTab == fan
-        return Button { model.fanTab = fan } label: {
-            VStack(spacing:9) {
-                Label(title,systemImage:symbol)
-                    .font(.system(size:13,weight:.semibold))
-                    .foregroundColor(selected ? mint : muted)
-                Rectangle().fill(selected ? mint : Color.white.opacity(0.12)).frame(height:2)
-            }.frame(maxWidth:.infinity).contentShape(Rectangle())
-        }.buttonStyle(.plain).accessibilityAddTraits(selected ? .isSelected : [])
-            .help(fan ? "Set a fixed RPM or use a temperature curve. Opening this page never changes fan control." :
-                "Choose how temperature or macOS pressure affects cooperating workers. This tab does not start or stop fan control.")
     }
     func caption(_ text:String) -> some View {
         Text(text).font(.system(size:12)).foregroundColor(muted)
@@ -283,6 +267,7 @@ struct ThermalPanel: View {
         if model.fanSettings.fixedRPM == rpm { model.rpmDraft = nil }
     }
     private func start() {
+        guard blocked == nil, !boost.running else { return }
         if !fixed { boost.start(); return }
         guard let rpm = parsed else { return }
         if dirty { saveRPM() }
@@ -300,7 +285,7 @@ struct ThermalPanel: View {
     }
     func action(_ text:String,_ color:Color) -> some View {
         Text(text).font(.system(size:12,weight:.semibold)).foregroundColor(Color(white:0.07))
-            .frame(width:118,height:31).background(RoundedRectangle(cornerRadius:8).fill(color))
+            .frame(minWidth:133,minHeight:31).background(RoundedRectangle(cornerRadius:8).fill(color))
             .contentShape(Rectangle())
     }
     var boostControls: some View {
@@ -317,11 +302,11 @@ struct ThermalPanel: View {
                 }
             }.frame(maxWidth:.infinity,alignment:.leading)
             if boost.running {
-                Button { boost.stop() } label: { action(fixed ? "Stop hold" : "Stop curve",.orange) }
+                Button { boost.stop() } label: { action("Return to macOS",.orange) }
                     .buttonStyle(.plain)
                     .help("Request automatic control now. Check the Control column for every fan before quitting.")
             } else {
-                Button { start() } label: { action(fixed ? (dirty && parsed != nil ? "Save & start…" : "Start hold…") : "Start curve…",mint) }
+                Button { start() } label: { action(fixed ? "Apply fixed RPM…" : "Start curve…",mint) }
                     .buttonStyle(.plain).disabled(blocked != nil).opacity(blocked == nil ? 1 : 0.5)
                     .help(blocked ?? (fixed ? "After approval, raise each fan to this RPM until stopped. Faster fans stay under macOS control." : "Authorize a 30-minute curve. Fans speed up only when the curve requests more cooling."))
             }
@@ -342,26 +327,22 @@ struct ThermalPanel: View {
                 TextField("Enter RPM",text:Binding(get:{ entry },set:{ model.rpmDraft = $0 }))
                     .textFieldStyle(.roundedBorder).font(.system(size:20,weight:.medium,design:.rounded))
                     .monospacedDigit().frame(width:138)
-                    .accessibilityLabel("Target RPM").onSubmit { saveRPM() }
-                    .help("Type a whole number in the range shared by all fans. Return saves it without starting a hold.")
+                    .accessibilityLabel("Target RPM").onSubmit { start() }
+                    .help("Type a whole number in the range shared by all fans. Return applies the target after administrator approval.")
                 Text("RPM").foregroundColor(muted)
                 Spacer()
-                Button(dirty || fan.fixedRPM == nil ? "Save" : "Saved") { saveRPM() }
-                    .disabled(parsed == nil || !dirty)
-                    .help("Remember this number on this Mac. Start hold separately to request fan control.")
             }.disabled(boost.running)
             Group {
             if boost.running {
-                caption("Stop the hold before editing. Measured RPM can vary slightly around the target.")
+                caption("Return to macOS before editing. Measured RPM can vary slightly around the target.")
             } else if let rpm = parsed {
                 let high = zip(hw.fans,hw.fanTargets ?? []).filter { max($0,$1) >= rpm }.count
                 caption(high == hw.fans.count ?
                     "Already at or above this target. The hold waits for speeds to fall. It never slows a fan." :
                     high > 0 ? "Only slower fans will speed up. Faster fans stay with macOS." :
-                    dirty ? "Save keeps this number. Save & start also requests fan control." :
-                    "Saved on this Mac. Start hold to apply \(String(rpm)) RPM to the fans.")
+                    "Apply to remember this target and request fan control.")
             } else {
-                caption("Choose a speed within the range above. Save remembers the number without changing the fans.")
+                caption("Enter a speed within the range above.")
             }
             }.frame(height:34,alignment:.topLeading)
         }.padding(14).background(RoundedRectangle(cornerRadius:12).fill(.white.opacity(0.055)))
@@ -413,7 +394,7 @@ struct ThermalPanel: View {
         if fixed {
             caption("Experimental. Stop, quit, sleep or a safety check ends a hold. Check that each fan returns to Automatic. Saved speeds never start on their own.")
         } else {
-            caption("Experimental. Only raises speed. Stop curve returns control to macOS. Check for Automatic above.")
+            caption("Experimental. Only raises speed. Use Return to macOS to end the curve. Check for Automatic above.")
         }
     }
     #endif

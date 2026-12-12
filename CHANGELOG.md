@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.5.0 · December 11, 2026
+
+- Added Overview, Workloads and Fans tabs. Overview shows recent CPU and GPU load, GPU temperature and fan speeds, with a shortcut to fan control.
+- Fan Boost can now save and apply a fixed RPM in one action. An active session shows **Return to macOS** to restore automatic control.
+
 ## 0.4.4 · December 11, 2026
 
 - Fixed the menu bar width and placed the icon, fan readings, CPU, GPU, and temperature in fixed positions. Missing readings use a dash in the same space.

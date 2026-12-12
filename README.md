@@ -16,24 +16,42 @@ Hot Load is a menu bar app for sharing CPU and GPU time on Apple Silicon. Give a
 
 > **Before you install**
 >
-> Monitoring works as soon as you open the app. To share GPU time, at least one workload needs a pacing adapter. Version 0.4.4 comes in two editions, both Developer ID signed by **HORIZN INC** and notarized by Apple. Neither has analytics or a cloud backend. You can [review and build it locally](Docs/Verification.md#build-and-inspect-locally). Development used substantial AI assistance. There has been no independent security audit.
+> Monitoring works as soon as you open the app. To share GPU time, at least one workload needs a pacing adapter. Version 0.5.0 comes in two editions, both Developer ID signed by **HORIZN INC** and notarized by Apple. Neither has analytics or a cloud backend. You can [review and build it locally](Docs/Verification.md#build-and-inspect-locally). Development used substantial AI assistance. There has been no independent security audit.
 
 Hot Load was previously called GPU Coordinator. Existing settings and adapter connections carry over.
 
 ## Choose one download
 
-| [Release 0.4.4](https://github.com/dgruhin-hrizn/Hot-Load/releases/tag/v0.4.4) | What it includes |
+| [Release 0.5.0](https://github.com/dgruhin-hrizn/Hot-Load/releases/tag/v0.5.0) | What it includes |
 | --- | --- |
-| [Standard for Apple Silicon](https://github.com/dgruhin-hrizn/Hot-Load/releases/download/v0.4.4/Hot-Load-0.4.4-macOS-arm64.zip) | Recommended. Workload priorities, adaptive pacing, temperatures and fan RPM. No privileged helper or administrator prompt. |
-| [Fan Boost for Apple Silicon](https://github.com/dgruhin-hrizn/Hot-Load/releases/download/v0.4.4/Hot-Load-0.4.4-Fan-Boost-macOS-arm64.zip) | All standard features plus experimental fixed RPM holds and temperature curves. Requires administrator approval only when starting boost. Fixed holds have simulation coverage. Short curve handback tests passed on one M5 Ultra Mac Studio. [Read the safety limits first](Docs/Thermals.md#experimental-fan-boost). |
+| [Standard for Apple Silicon](https://github.com/dgruhin-hrizn/Hot-Load/releases/download/v0.5.0/Hot-Load-0.5.0-macOS-arm64.zip) | Recommended. Workload priorities, adaptive pacing, temperatures and fan RPM. No privileged helper or administrator prompt. |
+| [Fan Boost for Apple Silicon](https://github.com/dgruhin-hrizn/Hot-Load/releases/download/v0.5.0/Hot-Load-0.5.0-Fan-Boost-macOS-arm64.zip) | All standard features plus experimental fixed RPM holds and temperature curves. Requires administrator approval only when starting boost. Fixed holds have simulation coverage. Short curve handback tests passed on one M5 Ultra Mac Studio. [Read the safety limits first](Docs/Thermals.md#experimental-fan-boost). |
 
 [Verify the ZIP and publisher](Docs/Verification.md), extract the app and drag **Hot Load.app** to **Applications**. Open it from there and look for a fan or chip in the menu bar. Both editions keep the same settings and launch with boost off.
 
-**Upgrading or switching editions?** Stop any active boost first and confirm all fans say **Automatic** in Thermals. Quit from the gear menu, replace the application in Applications, then open the new copy.
+**Upgrading or switching editions?** Stop any active boost first and confirm all fans say **Automatic** in the fan readings. Quit from the gear menu, replace the application in Applications, then open the new copy.
 
-<p><img src="Docs/priorities.png" width="383" alt="Hot Load showing GPU priorities and live targets for three demo workloads"></p>
+## Using the three tabs
 
-*Screenshots use demo workloads and simulated readings.*
+Click Hot Load in the menu bar to open the panel. It remembers the last tab you used. The screenshots below use demo workloads and simulated sensor readings.
+
+### Overview
+
+Check system-wide CPU and GPU load and their recent history. Below the graphs you can see average GPU temperature and measured fan RPM when your Mac reports them. Click **Manage fans** to go directly to the Fans tab.
+
+<img src="Docs/overview.png" width="432" alt="Overview with CPU and GPU history, GPU temperature, fan speeds and the Manage fans button">
+
+### Workloads
+
+Choose **CPU** or **GPU**, select **Auto**, then adjust the priority sliders for that resource. Read each worker’s live target to see the effect when jobs compete. A worker can use its full share of available time when running alone. Choose **Set max…** to keep a ceiling even then. For a new worker, start with the [connection walkthrough](#quick-start).
+
+<img src="Docs/workloads.png" width="432" alt="Workloads with resource selection, per-app priorities and live targets">
+
+### Fans
+
+Check **Live RPM**, **Target** and **Control** for each fan. Standard provides monitoring. In Fan Boost, choose **Fixed RPM**, enter a speed in the displayed range and click **Apply fixed RPM…**. Approve the macOS prompt. To end a session, click **Return to macOS** and confirm every fan shows **Automatic**. For temperature-based control, see [Use a temperature curve instead](#use-a-temperature-curve-instead).
+
+<img src="Docs/fans.png" width="432" alt="Fan Boost edition showing per-fan readings, a fixed RPM field and the Apply fixed RPM button">
 
 ## The menu bar
 
@@ -100,7 +118,7 @@ CPU percentages describe a worker’s running time. A 50% target can use half of
 
 <p><img src="Docs/included-apps.png" width="365" alt="Include Apps showing a managed demo app, an open app in watch-only mode, and a closed app"></p>
 
-Choose **Include Apps → Choose Apps…**, then open an app from the Dock or Finder. The list matches it by bundle identifier and shows whether its CPU or GPU adapter is busy. An open app waiting for an adapter takes no share. Set priorities and maximums on the main CPU and GPU tabs. Developers can use the [Swift SDK's bundle-based integration](Docs/Protocol.md#included-mac-apps) so each app finds its policy automatically.
+Choose **Include Apps → Choose Apps…**, then open an app from the Dock or Finder. The list matches it by bundle identifier and shows whether its CPU or GPU adapter is busy. An open app waiting for an adapter takes no share. Set priorities and maximums in **Workloads → CPU** and **Workloads → GPU**. Developers can use the [Swift SDK's bundle-based integration](Docs/Protocol.md#included-mac-apps) so each app finds its policy automatically.
 
 ## Quick start
 
@@ -116,32 +134,26 @@ Choose **Include Apps → Choose Apps…**, then open an app from the Dock or Fi
 | --- | --- |
 | Auto | Share capacity across active workloads and return idle shares to busy workers. |
 | Adaptive | Use **••• → Set token goal** on a worker with live rate data. The app adjusts shares as measurements arrive. Enter zero to clear a goal. |
-| Off | Release workload limits and keep monitoring. A fan session has its own Stop button. |
+| Off | Release workload limits and keep monitoring. End a fan session separately with **Fans → Return to macOS**. |
 
 For an oMLX server, **••• → Observe oMLX activity** can detect generation without changing the requesting client. This opt-in reads the port and key from the local oMLX settings and sends the key to the loopback activity endpoint. Only enable it for a trusted service. See [privacy and removal](PRIVACY.md).
 
 ## Thermals
 
-<p><img src="Docs/thermals.png" width="383" alt="Custom workload curve with fixed columns for fan readings"> <img src="Docs/fan-boost.png" width="383" alt="Fan Boost profile, temperature thresholds, and the Start curve button"></p>
-
-*Simulated readings. Workload pacing is available in both editions. The Fan control tab requires the optional Fan Boost edition.*
-
-Click **Thermals** below the GPU graph. Each row separates **Live RPM** from the **Target** the controller is requesting. **Automatic** means macOS controls the fan. The orange dot shows where the current temperature falls on the curve. The back arrow returns to priorities and changes are saved as you make them.
+Open **Workloads → Thermals** for temperature-based workload pacing. Open **Fans** for measured speeds and fan control.
 
 **To manage heat through workload pacing**, leave **Monitor** selected for readings only, or choose **Auto** to respond to serious or critical pressure from macOS. This works on fanless Macs. **Quiet**, **Sustained** and **Custom** also use GPU temperature when available. Choose **GPU average** for a steadier signal or **Hottest GPU** to react to the warmest channel. Both curves use that choice.
 
 ### Set a fixed fan speed
 
-<p><img src="Docs/fixed-rpm.png" width="365" alt="Fixed RPM editor showing a saved 3500 RPM target within a simulated range of 1000 to 3625 RPM"></p>
-
-1. In the **Fan Boost edition**, open **Thermals → Fan control → Fixed RPM**. Close other fan utilities and check every fan says **Automatic**.
-2. Type a whole number in the range shown for your Mac. For example, enter **3500** only if it is within your displayed range. **Save** or Return remembers the number without changing hardware.
-3. Choose **Start hold…** and approve the administrator prompt. **Save & start…** does both steps. Check **Target** for the requested RPM and **Live RPM** for actual speed. A fan already at or above the request stays with macOS. The app never requests a slowdown.
-4. Choose **Stop hold** before editing the speed or quitting. Check that all fans return to **Automatic**. The hold has no 30-minute session timer. It ends on Stop, normal quit, sleep, loss of valid readings or a safety check. A saved target never starts itself.
+1. In the Fan Boost edition, open **Fans → Fixed RPM**. Close other fan utilities and check that each fan shows **Automatic**.
+2. Type a whole number within the range shown for your Mac, such as **3500** if supported. Click **Apply fixed RPM…** or press Return to save the target and request administrator approval.
+3. Compare **Live RPM** with **Target**. A fan already running at or above your request stays with macOS. A fixed hold has no session timer.
+4. Click **Return to macOS** before changing the target or quitting. Check that every fan shows **Automatic**. A saved target never starts itself.
 
 ### Use a temperature curve instead
 
-Choose **Temperature curve** to vary speed with temperature for up to 30 minutes. **Early** starts at 55°C, **Balanced** at 65°C and **Late** at 75°C. **Custom** lets you set both thresholds and the peak. The preview estimates the requested RPM. Choosing a profile alone saves a preference. **Start curve…** requests authorization. Below the start temperature or when the fan is already fast enough, the helper can wait without changing the speed. **Stop curve** requests automatic control.
+Choose **Temperature curve** to vary speed with temperature for up to 30 minutes. **Early** starts at 55°C, **Balanced** at 65°C and **Late** at 75°C. **Custom** lets you set both thresholds and the peak. The preview estimates the requested RPM. Choosing a profile alone saves a preference. **Start curve…** requests authorization. Below the start temperature or when the fan is already fast enough, the helper can wait without changing the speed. **Return to macOS** requests automatic control.
 
 **Fan control is experimental.** Fixed holds have been tested with simulated fans. Two short hardware tests of the curve helper on one M5 Ultra confirmed automatic handback after Stop and lost heartbeat. A helper crash, forced termination or firmware error can prevent recovery. [Read the limits and recovery steps](Docs/Thermals.md#stop-and-recover).
 

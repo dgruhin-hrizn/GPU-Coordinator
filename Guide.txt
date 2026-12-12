@@ -1,8 +1,8 @@
-Hot Load for Apple Silicon   /   0.4.4
+Hot Load for Apple Silicon   /   0.5.0
 
 START HERE
 
-Hover over controls for instructions. Start with Auto and use Engines to add a trusted local server. Open Thermals to inspect temperatures, fan speeds and control modes. The back arrow returns to priorities.
+Hover over controls for instructions. Start with Auto and use Engines to add a trusted local server. Overview shows system load and temperatures. Choose Manage fans or open Fans to see measured speeds and control modes. Workloads contains CPU and GPU priorities. The back arrow returns to priorities.
 
 Use Gear → Menu bar → CPU, GPU, temperature and fans to see both system loads, average GPU temperature, and fan RPM. Choose CPU and GPU load for the two percentages alone. Hover for CPU and GPU load, fan targets, control modes and temperatures. Reading speeds requires no administrator access. Each menu bar reading has a fixed position, even when its digit count changes or a reading is unavailable. The fan icon sits beside the RPM reading and follows the fastest measured speed at a reduced visual rate. Choose Gear → Menu bar → Animate fan to pause it. Reduce Motion also stops animation.
 
@@ -44,13 +44,13 @@ Monitor is the default. It displays macOS thermal pressure, fan speeds and GPU t
 
 FAN CONTROL
 
-The standard app only monitors fan speed. In the optional Fan Boost edition, open Thermals → Fan control. Close other fan utilities. Check that every fan says Automatic.
+The standard app only monitors fan speed. In the optional Fan Boost edition, open Fans. Close other fan utilities. Check that every fan says Automatic.
 
-Fixed RPM is the first choice. Enter a whole number in the displayed range. Save remembers it without changing the fans. Start hold requests administrator approval. Save & start does both. The same target applies to all fans, and fans already at or above the target stay with macOS. A hold has no 30-minute timer. Stop the hold before changing its target. Saving never enables automatic startup.
+Fixed RPM is the first choice. Enter a whole number in the displayed range. Choose Apply fixed RPM… to remember the target and request administrator approval. The same target applies to all fans, and fans already at or above the target stay with macOS. A hold has no 30-minute timer. Stop the hold before changing its target. Saving never enables automatic startup.
 
 Temperature curve is optional. The profile controls when cooling starts and reaches its peak. The preview estimates the requested RPM before load anticipation and smoothing. Start curve requests administrator approval for up to 30 minutes. Current cooling can already meet the request, so a session can be waiting without raising speeds.
 
-Both modes only request increases. To finish, choose Stop hold or Stop curve. Check that all fans return to Automatic. Off in the scheduler only releases pacing. Sleep, normal quit, a lost heartbeat or a safety check also request automatic mode. Forced helper termination or a firmware error can prevent handback. Stop heavy work and restart the Mac if you cannot verify automatic control. Short curve handback tests passed on one M5 Ultra. Fixed holds have simulated coverage only.
+Both modes only request increases. To finish, choose Return to macOS. Check that all fans return to Automatic. Off in the scheduler only releases pacing. Sleep, normal quit, a lost heartbeat or a safety check also request automatic mode. Forced helper termination or a firmware error can prevent handback. Stop heavy work and restart the Mac if you cannot verify automatic control. Short curve handback tests passed on one M5 Ultra. Fixed holds have simulated coverage only.
 
 ADD A WORKLOAD
 

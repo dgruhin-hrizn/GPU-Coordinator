@@ -6,6 +6,10 @@ let mint = Color(red:0.34,green:0.90,blue:0.78)
 let muted = Color(white:0.71)
 let palette: [Color] = [Color(red:0.42,green:0.66,blue:1), mint, .orange, .pink, .purple, .yellow, .cyan, .indigo, .green, .red, .brown, .gray]
 
+enum MainTab: String, CaseIterable {
+    case overview = "Overview", workloads = "Workloads", fans = "Fans"
+}
+
 final class Controller: ObservableObject {
     let store: Store
     let engine: Engine
@@ -42,7 +46,15 @@ final class Controller: ObservableObject {
             onTick?(snap)
         }
     }
-    @Published var fanTab = false
+    @Published var mainTab = MainTab(rawValue:UserDefaults.standard.string(forKey:"mainTab") ?? "") ?? .overview {
+        didSet {
+            thermalOpen = false
+            includedAppsOpen = false
+            catalog = false
+            scanLibrary = false
+            if !CommandLine.arguments.contains("--preview") { UserDefaults.standard.set(mainTab.rawValue,forKey:"mainTab") }
+        }
+    }
     let boost = BoostSession(simulation:CommandLine.arguments.contains("--preview"))
     @Published var name = ""
     @Published var source = Source.client
@@ -351,10 +363,17 @@ struct Panel: View {
                         .help("Choose menu bar readings and animation, apply a priority preset or open the integration guide.")
                 }
             }.padding(.bottom,16)
+            if !model.settingsOpen {
+                Picker("Page",selection:$model.mainTab) {
+                    ForEach(MainTab.allCases,id:\.self) { Text($0.rawValue).tag($0) }
+                }.pickerStyle(.segmented).labelsHidden().padding(.bottom,14)
+            }
             if model.settingsOpen {
                 SettingsPanel(model:model)
-            } else if model.thermalOpen {
+            } else if model.mainTab == .fans || model.thermalOpen {
                 ThermalPanel(model:model,boost:model.boost)
+            } else if model.mainTab == .overview {
+                OverviewPanel(model:model)
             } else if model.includedAppsOpen {
                 IncludedAppsPanel(model:model)
             } else if model.catalog {
